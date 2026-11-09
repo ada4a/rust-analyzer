@@ -94,7 +94,7 @@ dependencies = [
  "dashmap",
  "indexmap",
  "intern",
- "la-arena 0.3.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "la-arena",
  "rustc-hash 2.1.2",
  "salsa",
  "semver",
@@ -819,7 +819,7 @@ dependencies = [
  "hir-ide",
  "intern",
  "itertools 0.15.0",
- "la-arena 0.3.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "la-arena",
  "ra-ap-rustc_type_ir",
  "rustc-hash 2.1.2",
  "salsa",
@@ -845,7 +845,7 @@ dependencies = [
  "base-db",
  "hir-def",
  "hir-ty",
- "la-arena 0.3.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "la-arena",
  "ra-ap-rustc_abi",
  "ra-ap-rustc_index",
  "ra-ap-rustc_type_ir",
@@ -873,7 +873,7 @@ dependencies = [
  "indexmap",
  "intern",
  "itertools 0.15.0",
- "la-arena 0.3.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "la-arena",
  "ra-ap-rustc_abi",
  "ra-ap-rustc_parse_format",
  "ra-ap-rustc_type_ir",
@@ -933,7 +933,7 @@ dependencies = [
  "hir-ty",
  "intern",
  "itertools 0.15.0",
- "la-arena 0.3.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "la-arena",
  "macros",
  "project-model",
  "ra-ap-rustc_abi",
@@ -969,7 +969,7 @@ dependencies = [
  "indexmap",
  "intern",
  "itertools 0.15.0",
- "la-arena 0.3.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "la-arena",
  "macros",
  "oorandom",
  "petgraph",
@@ -1374,12 +1374,6 @@ dependencies = [
 [[package]]
 name = "la-arena"
 version = "0.3.1"
-
-[[package]]
-name = "la-arena"
-version = "0.3.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3752f229dcc5a481d60f385fa479ff46818033d881d2d801aa27dffcfb5e8306"
 
 [[package]]
 name = "lazy_static"
@@ -2058,7 +2052,7 @@ dependencies = [
  "expect-test 1.5.1 (registry+https://github.com/rust-lang/crates.io-index)",
  "intern",
  "itertools 0.15.0",
- "la-arena 0.3.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "la-arena",
  "paths",
  "rustc-hash 2.1.2",
  "semver",
@@ -2161,7 +2155,7 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
 name = "ra-ap-rustc_abi"
-version = "0.172.1"
+version = "0.173.1"
 dependencies = [
  "bitflags",
  "ra-ap-rustc_hashes",
@@ -2171,25 +2165,25 @@ dependencies = [
 
 [[package]]
 name = "ra-ap-rustc_ast_ir"
-version = "0.172.1"
+version = "0.173.1"
 
 [[package]]
 name = "ra-ap-rustc_hashes"
-version = "0.172.1"
+version = "0.173.1"
 dependencies = [
  "rustc-stable-hash",
 ]
 
 [[package]]
 name = "ra-ap-rustc_index"
-version = "0.172.1"
+version = "0.173.1"
 dependencies = [
  "ra-ap-rustc_index_macros",
 ]
 
 [[package]]
 name = "ra-ap-rustc_index_macros"
-version = "0.172.1"
+version = "0.173.1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2209,7 +2203,7 @@ dependencies = [
 
 [[package]]
 name = "ra-ap-rustc_next_trait_solver"
-version = "0.172.1"
+version = "0.173.1"
 dependencies = [
  "derive-where",
  "ra-ap-rustc_index",
@@ -2230,7 +2224,7 @@ dependencies = [
 
 [[package]]
 name = "ra-ap-rustc_pattern_analysis"
-version = "0.172.1"
+version = "0.173.1"
 dependencies = [
  "ra-ap-rustc_index",
  "rustc-hash 2.1.2",
@@ -2241,7 +2235,7 @@ dependencies = [
 
 [[package]]
 name = "ra-ap-rustc_type_ir"
-version = "0.172.1"
+version = "0.173.1"
 dependencies = [
  "arrayvec",
  "bitflags",
@@ -2260,7 +2254,7 @@ dependencies = [
 
 [[package]]
 name = "ra-ap-rustc_type_ir_macros"
-version = "0.172.1"
+version = "0.173.1"
 dependencies = [
  "indexmap",
  "proc-macro2",
@@ -2736,7 +2730,7 @@ name = "span"
 version = "0.0.0"
 dependencies = [
  "hashbrown 0.17.1",
- "la-arena 0.3.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "la-arena",
  "rustc-hash 2.1.2",
  "salsa",
  "stdx",

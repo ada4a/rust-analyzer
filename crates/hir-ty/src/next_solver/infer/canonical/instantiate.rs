@@ -22,7 +22,7 @@ use crate::next_solver::{
 use rustc_hash::FxHashMap;
 use rustc_index::{Idx as _, IndexVec};
 use rustc_type_ir::{
-    BoundVar, BoundVarIndexKind, GenericArgKind, TypeFlags, TypeFoldable, TypeFolder,
+    BoundVar, BoundVarIndexKind, GenericArgKind, IsRigid, TypeFlags, TypeFoldable, TypeFolder,
     TypeSuperFoldable, TypeVisitableExt, UniverseIndex,
     inherent::{GenericArg as _, IntoKind},
 };
@@ -437,7 +437,7 @@ impl<'db> InferCtxt<'db> {
             // the generic args of the opaque with the generic params of its hidden type version.
             obligations.extend(
                 self.at(cause, param_env)
-                    .eq(Ty::new_opaque(self.interner, a.def_id.0, a.args), b)?
+                    .eq(Ty::new_opaque(self.interner, IsRigid::No, a.def_id.0, a.args), b)?
                     .obligations,
             );
         }

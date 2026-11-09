@@ -25,7 +25,7 @@ use rustc_apfloat::{
 use rustc_ast_ir::Mutability;
 use rustc_hash::{FxHashMap, FxHashSet};
 use rustc_type_ir::{
-    AliasTyKind,
+    AliasTyKind, IsRigid,
     inherent::{GenericArgs as _, IntoKind, Region as _, SliceLike, Ty as _},
 };
 use salsa::SalsaValue;
@@ -42,9 +42,9 @@ use crate::{
     layout::{Layout, LayoutError, RustcEnumVariantIdx, RustcFieldIdx},
     method_resolution::{is_dyn_method, lookup_impl_const},
     next_solver::{
-        AliasTy, Allocation, AllocationData, Const, ConstKind, DbInterner, ErrorGuaranteed,
-        GenericArgs, Region, StoredTy, Ty, TyKind, TypingMode, UnevaluatedConst,
-        UnevaluatedConstKind, ValTree,
+        AliasConst, AliasConstKind, AliasTy, Allocation, AllocationData, Const, ConstKind,
+        DbInterner, ErrorGuaranteed, GenericArgs, Region, StoredTy, Ty, TyKind, TypingMode,
+        ValTree,
         infer::{DbInternerInferExt, InferCtxt, traits::ObligationCause},
         obligation_ctxt::ObligationCtxt,
     },
@@ -1970,11 +1970,10 @@ impl<'a, 'db> Evaluator<'a, 'db> {
     ) -> Result<'db, Interval> {
         match konst.kind() {
             ConstKind::Value(value) => self.allocate_valtree_in_heap(value.ty, value.value),
-            ConstKind::Unevaluated(UnevaluatedConst {
-                kind: UnevaluatedConstKind::Anon { def_id },
-                args: subst,
-                ..
-            }) => {
+            ConstKind::Alias(
+                _, // if the alias is rigid, _something_ in const-eval will fail and give us an error, hopefully
+                AliasConst { kind: AliasConstKind::Anon { def_id }, args: subst, .. },
+            ) => {
                 let mut id = def_id.0;
                 let mut subst = subst;
                 if let GeneralConstId::ConstId(c) = id {
@@ -2391,7 +2390,11 @@ impl<'a, 'db> Evaluator<'a, 'db> {
                     }
                     AdtId::UnionId(_) => (),
                 },
-                TyKind::Alias(AliasTy { kind: AliasTyKind::Projection { .. }, .. }) => {
+                TyKind::Alias(is_rigid, AliasTy { kind: AliasTyKind::Projection { .. }, .. }) => {
+                    if is_rigid == IsRigid::Yes {
+                        return Err(MirEvalError::NotSupported("couldn't normalize".to_owned()));
+                    }
+
                     let mut ocx = ObligationCtxt::new(&this.infcx);
                     let ty = ocx
                         .structurally_normalize_ty(

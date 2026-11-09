@@ -5012,8 +5012,6 @@ fn main() {
     );
 }
 
-// FIXME(next-solver): Was `<D as Deserializer<'de>>::Error` but now getting error lifetime.
-// This might be fixed once we migrate into next-solver fully without chalk-ir in lowering.
 #[test]
 fn new_solver_crash_1() {
     check_infer(
@@ -5030,7 +5028,7 @@ where
 "#,
         expect![[r#"
             84..86 'de': D
-            135..138 '{ }': ()
+            135..138 '{ }': <D as Deserializer<'de>>::Error
         "#]],
     );
 }

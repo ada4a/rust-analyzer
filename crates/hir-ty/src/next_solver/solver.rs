@@ -18,10 +18,10 @@ use crate::{
     ParamEnvAndCrate, Span,
     db::GeneralConstId,
     next_solver::{
-        AliasTy, AnyImplId, CanonicalVarKind, Clause, ClauseKind, CoercePredicate, ErrorGuaranteed,
-        GenericArgs, ImplOrTraitAssocTermId, OpaqueTyIdWrapper, ParamEnv, Predicate, PredicateKind,
-        RegionConstraint, SubtypePredicate, TermId, TraitAssocTermId, Ty, TyKind, TypingMode,
-        UnevaluatedConst, UnevaluatedConstKind, fold::fold_tys, util::sizedness_fast_path,
+        AliasConst, AliasConstKind, AliasTy, AnyImplId, CanonicalVarKind, Clause, ClauseKind,
+        CoercePredicate, ErrorGuaranteed, GenericArgs, ImplOrTraitAssocTermId, OpaqueTyIdWrapper,
+        ParamEnv, Predicate, PredicateKind, RegionConstraint, SubtypePredicate, TermId,
+        TraitAssocTermId, Ty, TyKind, TypingMode, fold::fold_tys, util::sizedness_fast_path,
     },
 };
 
@@ -154,11 +154,10 @@ impl<'db> SolverDelegate for SolverContext<'db> {
             fold_tys(interner, clause, |ty| match ty.kind() {
                 // Replace all other mentions of the same opaque type with the hidden type,
                 // as the bounds must hold on the hidden type after all.
-                TyKind::Alias(AliasTy {
-                    kind: AliasTyKind::Opaque { def_id: def_id2 },
-                    args: args2,
-                    ..
-                }) if opaque_id == def_id2 && args == args2 => hidden_ty,
+                TyKind::Alias(
+                    is_rigid,
+                    AliasTy { kind: AliasTyKind::Opaque { def_id: def_id2 }, args: args2, .. },
+                ) if opaque_id == def_id2 && args == args2 => hidden_ty,
                 _ => ty,
             })
         };
@@ -254,13 +253,9 @@ impl<'db> SolverDelegate for SolverContext<'db> {
         Ok(Certainty::Yes)
     }
 
-    fn evaluate_const(
-        &self,
-        param_env: ParamEnv<'db>,
-        uv: UnevaluatedConst<'db>,
-    ) -> Option<Const<'db>> {
+    fn evaluate_const(&self, param_env: ParamEnv<'db>, uv: AliasConst<'db>) -> Option<Const<'db>> {
         let ec = match uv.kind {
-            UnevaluatedConstKind::Anon { def_id } => match def_id.0 {
+            AliasConstKind::Anon { def_id } => match def_id.0 {
                 GeneralConstId::ConstId(c) => {
                     let subst = uv.args;
                     self.cx().db.const_eval(c, subst, None)
