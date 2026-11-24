@@ -21,13 +21,9 @@ use rustc_type_ir::{
 };
 
 use crate::next_solver::{
-    ConstInterned, RegionInterned, TyInterned, impl_foldable_for_interned_slice,
-    impl_foldable_for_stored_type, interned_slice,
-};
-
-use super::{
-    Const, DbInterner, EarlyParamRegion, ErrorGuaranteed, ParamConst, Region, SolverDefId, Ty,
-    generics::Generics,
+    Const, ConstInterned, DbInterner, EarlyParamRegion, ErrorGuaranteed, ParamConst, Region,
+    RegionInterned, SolverDefId, Ty, TyInterned, generics::Generics,
+    impl_foldable_for_interned_slice, impl_foldable_for_stored_type, interned_slice,
 };
 
 pub type GenericArgKind<'db> = rustc_type_ir::GenericArgKind<DbInterner<'db>>;

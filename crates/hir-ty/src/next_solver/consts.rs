@@ -19,12 +19,10 @@ use rustc_type_ir::{
 use crate::{
     ParamEnvAndCrate,
     next_solver::{
-        AllocationData, ClauseKind, ParamEnv, impl_foldable_for_interned_slice,
-        impl_stored_interned, interned_slice,
+        AllocationData, ClauseKind, DbInterner, ErrorGuaranteed, GenericArgs, ParamEnv, Ty,
+        impl_foldable_for_interned_slice, impl_stored_interned, interned_slice,
     },
 };
-
-use super::{DbInterner, ErrorGuaranteed, GenericArgs, Ty};
 
 pub use self::{int::*, valtree::*};
 

@@ -5,9 +5,9 @@ use macros::GenericTypeVisitable;
 use rustc_ast_ir::try_visit;
 use rustc_type_ir::inherent::SliceLike;
 
-use crate::next_solver::{impl_foldable_for_interned_slice, interned_slice};
-
-use super::{DbInterner, SolverDefId, Ty};
+use crate::next_solver::{
+    DbInterner, SolverDefId, Ty, impl_foldable_for_interned_slice, interned_slice,
+};
 
 pub type OpaqueTypeKey<'db> = rustc_type_ir::OpaqueTypeKey<DbInterner<'db>>;
 
@@ -22,9 +22,6 @@ interned_slice!(
 );
 impl_foldable_for_interned_slice!(PredefinedOpaques);
 
-pub type ExternalConstraintsData<'db> =
-    rustc_type_ir::solve::ExternalConstraintsData<DbInterner<'db>>;
-
 interned_slice!(
     SolverDefIdsStorage,
     SolverDefIds,
@@ -34,6 +31,9 @@ interned_slice!(
     SolverDefId<'static>,
 );
 impl_foldable_for_interned_slice!(SolverDefIds);
+
+pub type ExternalConstraintsData<'db> =
+    rustc_type_ir::solve::ExternalConstraintsData<DbInterner<'db>>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ExternalConstraints<'db> {

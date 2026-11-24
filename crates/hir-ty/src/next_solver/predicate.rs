@@ -16,11 +16,9 @@ use rustc_type_ir::{
 };
 
 use crate::next_solver::{
-    GenericArg, TraitIdWrapper, default_types, impl_foldable_for_interned_slice,
-    impl_stored_interned_slice, interned_slice,
+    Binder, BoundVarKinds, DbInterner, GenericArg, Region, TraitIdWrapper, Ty, default_types,
+    impl_foldable_for_interned_slice, impl_stored_interned_slice, interned_slice,
 };
-
-use super::{Binder, BoundVarKinds, DbInterner, Region, Ty};
 
 pub type BoundExistentialPredicate<'db> = Binder<'db, ExistentialPredicate<'db>>;
 

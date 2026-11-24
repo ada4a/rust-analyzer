@@ -11,11 +11,9 @@ use rustc_type_ir::{
 };
 
 use crate::next_solver::{
-    GenericArg, OutlivesPredicate, impl_foldable_for_interned_slice, impl_stored_interned,
-    interned_slice,
+    GenericArg, OutlivesPredicate, SolverDefId, impl_foldable_for_interned_slice,
+    impl_stored_interned, interned_slice, interner::DbInterner,
 };
-
-use super::{SolverDefId, interner::DbInterner};
 
 pub type RegionKind<'db> = rustc_type_ir::RegionKind<DbInterner<'db>>;
 pub type RegionConstraint<'db> = rustc_type_ir::RegionConstraint<DbInterner<'db>>;

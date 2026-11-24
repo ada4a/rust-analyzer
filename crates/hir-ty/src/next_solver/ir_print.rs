@@ -5,9 +5,8 @@ use rustc_type_ir::{self as ty, ir_print::IrPrint};
 
 use crate::next_solver::{
     AliasTermKind, AliasTyKind, FreeTyAliasId, InherentAssocTyId, TermId, TraitAssocTyId,
+    interner::DbInterner,
 };
-
-use super::interner::DbInterner;
 
 impl<'db> IrPrint<ty::AliasTy<Self>> for DbInterner<'db> {
     fn print(t: &ty::AliasTy<Self>, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

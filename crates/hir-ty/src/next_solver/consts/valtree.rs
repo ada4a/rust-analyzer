@@ -10,10 +10,10 @@ use crate::{
     MemoryMap, ParamEnvAndCrate, consteval,
     db::HirDatabase,
     mir::{IsSigned, pad16},
-    next_solver::{Const, Consts, ScalarInt, TyKind, WorldExposer, impl_stored_interned},
+    next_solver::{
+        Const, Consts, DbInterner, ScalarInt, Ty, TyKind, WorldExposer, impl_stored_interned,
+    },
 };
-
-use super::{DbInterner, Ty};
 
 pub type ValTreeKind<'db> = rustc_type_ir::ValTreeKind<DbInterner<'db>>;
 

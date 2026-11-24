@@ -5,11 +5,9 @@ use rustc_type_ir::{
     TypeVisitableExt, inherent::IntoKind,
 };
 
-use crate::next_solver::{BoundConst, FxIndexMap};
-
-use super::{
-    Binder, BoundRegion, BoundTy, Const, ConstKind, DbInterner, Predicate, Region, SolverDefId, Ty,
-    TyKind,
+use crate::next_solver::{
+    Binder, BoundConst, BoundRegion, BoundTy, Const, ConstKind, DbInterner, FxIndexMap, Predicate,
+    Region, SolverDefId, Ty, TyKind,
 };
 
 /// A delegate used when instantiating bound vars.

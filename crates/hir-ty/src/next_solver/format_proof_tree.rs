@@ -1,9 +1,14 @@
 use rustc_type_ir::{solve::GoalSource, solve::inspect::GoalEvaluation};
 use serde_derive::{Deserialize, Serialize};
 
-use crate::next_solver::inspect::{InspectCandidate, InspectGoal};
-use crate::next_solver::{AnyImplId, infer::InferCtxt};
-use crate::{Span, next_solver::DbInterner};
+use crate::{
+    Span,
+    next_solver::{
+        AnyImplId, DbInterner,
+        infer::InferCtxt,
+        inspect::{InspectCandidate, InspectGoal},
+    },
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProofTreeData {

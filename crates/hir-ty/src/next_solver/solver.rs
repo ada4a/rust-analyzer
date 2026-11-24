@@ -19,16 +19,12 @@ use crate::{
     db::GeneralConstId,
     next_solver::{
         AliasConst, AliasConstKind, AliasTy, AnyImplId, CanonicalVarKind, Clause, ClauseKind,
-        CoercePredicate, ErrorGuaranteed, GenericArgs, ImplOrTraitAssocTermId, OpaqueTyIdWrapper,
-        ParamEnv, Predicate, PredicateKind, RegionConstraint, SubtypePredicate, TermId,
-        TraitAssocTermId, Ty, TyKind, TypingMode,
+        CoercePredicate, Const, DbInterner, ErrorGuaranteed, GenericArg, GenericArgs,
+        ImplOrTraitAssocTermId, OpaqueTyIdWrapper, ParamEnv, Predicate, PredicateKind,
+        RegionConstraint, SubtypePredicate, TermId, TraitAssocTermId, Ty, TyKind, TypingMode,
+        infer::{DbInternerInferExt, InferCtxt, canonical::instantiate::CanonicalExt},
         util::{BottomUpFolder, sizedness_fast_path},
     },
-};
-
-use super::{
-    Const, DbInterner, GenericArg,
-    infer::{DbInternerInferExt, InferCtxt, canonical::instantiate::CanonicalExt},
 };
 
 pub type Goal<'db, P> = rustc_type_ir::solve::Goal<DbInterner<'db>, P>;

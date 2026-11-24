@@ -43,27 +43,24 @@ use crate::{
     lower::GenericPredicates,
     method_resolution::TraitImpls,
     next_solver::{
-        AdtIdWrapper, AliasConst, AliasConstKind, AliasTermKind, AliasTyKind, AnyImplId,
-        BoundConst, CallableIdWrapper, CanonicalVarKind, ClosureIdWrapper, Consts,
-        CoroutineClosureIdWrapper, CoroutineIdWrapper, Ctor, FnSig, FreeConstAliasId,
-        FreeTermAliasId, FreeTyAliasId, FxIndexMap, GeneralConstIdWrapper, ImplOrTraitAssocConstId,
+        AdtIdWrapper, AliasConst, AliasConstKind, AliasTermKind, AliasTyKind, AnyImplId, Binder,
+        BoundConst, BoundExistentialPredicates, BoundTy, BoundTyKind, CallableIdWrapper,
+        CanonicalVarKind, Clause, ClauseKind, Clauses, ClosureIdWrapper, Const, Consts,
+        CoroutineClosureIdWrapper, CoroutineIdWrapper, Ctor, ErrorGuaranteed, ExprConst,
+        ExternalConstraints, FnSig, FreeConstAliasId, FreeTermAliasId, FreeTyAliasId, FxIndexMap,
+        GeneralConstIdWrapper, GenericArg, GenericArgs, ImplOrTraitAssocConstId,
         ImplOrTraitAssocTermId, ImplOrTraitAssocTyId, InherentAssocConstId, InherentAssocTermId,
-        InherentAssocTyId, LateParamRegion, OpaqueTyIdWrapper, OpaqueTypeKey, RegionAssumptions,
-        ScalarInt, SimplifiedType, SolverContext, SolverDefIds, TermId, TraitAssocConstId,
-        TraitAssocTermId, TraitAssocTyId, TraitIdWrapper, TypeAliasIdWrapper,
-        util::{ItemBounds, impl_super_outlives},
+        InherentAssocTyId, LateParamRegion, OpaqueTyIdWrapper, OpaqueTypeKey, ParamConst, ParamEnv,
+        ParamTy, PredefinedOpaques, Predicate, RegionAssumptions, ScalarInt, SimplifiedType,
+        SolverContext, SolverDefId, SolverDefIds, Term, TermId, TraitAssocConstId,
+        TraitAssocTermId, TraitAssocTyId, TraitIdWrapper, Ty, TyKind, TypeAliasIdWrapper, Tys,
+        ValTree, ValueConst,
+        abi::Safety,
+        fold::{BoundVarReplacer, BoundVarReplacerDelegate, FnMutDelegate},
+        generics::{Generics, generics},
+        region::{BoundRegion, BoundRegionKind, EarlyParamRegion, Region},
+        util::{ItemBounds, impl_super_outlives, sizedness_constraint_for_ty},
     },
-};
-
-use super::{
-    Binder, BoundExistentialPredicates, BoundTy, BoundTyKind, Clause, ClauseKind, Clauses, Const,
-    ErrorGuaranteed, ExprConst, ExternalConstraints, GenericArg, GenericArgs, ParamConst, ParamEnv,
-    ParamTy, PredefinedOpaques, Predicate, SolverDefId, Term, Ty, TyKind, Tys, ValTree, ValueConst,
-    abi::Safety,
-    fold::{BoundVarReplacer, BoundVarReplacerDelegate, FnMutDelegate},
-    generics::{Generics, generics},
-    region::{BoundRegion, BoundRegionKind, EarlyParamRegion, Region},
-    util::sizedness_constraint_for_ty,
 };
 
 macro_rules! interned_slice {

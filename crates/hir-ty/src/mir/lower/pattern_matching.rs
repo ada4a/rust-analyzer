@@ -8,6 +8,7 @@ use rustc_type_ir::inherent::{IntoKind, Ty as _};
 
 use crate::{
     BindingMode, ByRef,
+    method_resolution::CandidateId,
     mir::{
         FieldIndex, LocalId, MutBorrowKind, Operand, OperandKind, Place, Projection,
         lower::{
@@ -16,8 +17,8 @@ use crate::{
             Result, Rvalue, SwitchTargets, TerminatorKind, Ty, TyKind, ValueNs, VariantId,
         },
     },
+    next_solver::GenericArgs,
 };
-use crate::{method_resolution::CandidateId, next_solver::GenericArgs};
 
 macro_rules! not_supported {
     ($x: expr) => {

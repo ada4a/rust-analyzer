@@ -13,14 +13,11 @@ use rustc_next_trait_solver::solve::{GoalEvaluation, SolverDelegateEvalExt};
 use rustc_type_ir::{
     ClosureKind, ConstVid, FloatVarValue, FloatVid, GenericArgKind, InferConst, InferTy,
     IntVarValue, IntVid, OutlivesPredicate, RegionVid, TermKind, TyVid, TypeFoldable, TypeFolder,
-    TypeSuperFoldable, TypeVisitableExt, UniverseIndex,
+    TypeSuperFoldable, TypeVisitableExt, UniverseIndex, Upcast,
     error::{ExpectedFound, TypeError},
     inherent::{
         Const as _, GenericArg as _, GenericArgs as _, IntoKind, SliceLike, Term as _, Ty as _,
     },
-};
-use rustc_type_ir::{
-    Upcast,
     solve::{NoSolution, inspect},
 };
 use snapshot::undo_log::InferCtxtUndoLogs;
