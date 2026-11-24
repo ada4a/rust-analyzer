@@ -91,6 +91,7 @@ use hir_ide::{
         GenericArg, GenericArgs, ParamEnv, PolyFnSig, Region, SolverDefId, Ty, TyKind, TypingEnv,
         TypingMode,
         infer::{DbInternerInferExt, InferCtxt},
+        storeable::Storeable,
     },
     traits::{self, structurally_normalize_ty},
 };

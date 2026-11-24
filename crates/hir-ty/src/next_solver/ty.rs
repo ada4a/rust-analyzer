@@ -54,9 +54,7 @@ pub type AliasTermKind<'db> = rustc_type_ir::AliasTermKind<DbInterner<'db>>;
 pub type FnSigKind<'db> = rustc_type_ir::FnSigKind<DbInterner<'db>>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Ty<'db> {
-    pub(super) interned: InternedRef<'db, TyInterned>,
-}
+pub struct Ty<'db>(pub(super) InternedRef<'db, TyInterned>);
 
 #[derive(PartialEq, Eq, Hash, GenericTypeVisitable)]
 #[repr(align(4))] // Required for `GenericArg` bit-tagging.
@@ -83,7 +81,7 @@ impl<'db> Ty<'db> {
             flags: flags.flags,
             outer_exclusive_binder: flags.outer_exclusive_binder,
         };
-        Self { interned: Interned::new_gc(TyInterned(cached)) }
+        Self(Interned::new_gc(TyInterned(cached)))
     }
 
     #[inline]
@@ -93,7 +91,7 @@ impl<'db> Ty<'db> {
 
     #[inline]
     pub fn inner(&self) -> &WithCachedTypeInfo<TyKind<'db>> {
-        let inner = &self.interned.0;
+        let inner = &self.0.0;
         unsafe {
             std::mem::transmute::<
                 &WithCachedTypeInfo<TyKind<'static>>,
@@ -876,7 +874,7 @@ impl<'db> IntoKind for Ty<'db> {
 // SAFETY: manual impl is required in order to handle interned type
 unsafe impl<'db, V: super::WorldExposer> GenericTypeVisitable<V> for Ty<'db> {
     fn generic_visit_with(&self, visitor: &mut V) {
-        if visitor.on_interned(self.interned).is_continue() {
+        if visitor.on_interned(self.0).is_continue() {
             self.kind().generic_visit_with(visitor);
         }
     }

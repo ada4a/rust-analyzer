@@ -27,6 +27,7 @@ use crate::{
         infer::{InferCtxt, traits::ObligationCause},
         interned_slice,
         obligation_ctxt::ObligationCtxt,
+        storeable::Storeable,
     },
 };
 

@@ -32,6 +32,7 @@ use crate::{
             BoundRegionConversionTime, InferCtxt,
             traits::{ObligationCause, PredicateObligation},
         },
+        storeable::Storeable,
         util::{clauses_as_obligations, upcast_choices},
     },
 };

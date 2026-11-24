@@ -11,6 +11,7 @@ use crate::{
     next_solver::{
         Ty,
         infer::{InferOk, traits::PredicateObligations},
+        storeable::Storeable,
     },
 };
 

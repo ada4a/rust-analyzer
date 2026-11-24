@@ -7,6 +7,7 @@ use hir_def::{
         EnumSignature, FunctionSignature, StructSignature, TypeAliasSignature, UnionSignature,
     },
 };
+use hir_ty::next_solver::storeable::Storeable;
 use project_model::{Sysroot, toolchain_info::QueryConfig};
 use rustc_hash::FxHashMap;
 use rustc_type_ir::inherent::GenericArgs as _;

@@ -10,7 +10,7 @@ use hir_def::{
 use hir_ty::{
     db::HirDatabase,
     layout::{Layout, LayoutError},
-    next_solver::StoredGenericArgs,
+    next_solver::{StoredGenericArgs, storeable::Storeable},
     representability::{Representability, representability},
     traits::StoredParamEnvAndCrate,
 };

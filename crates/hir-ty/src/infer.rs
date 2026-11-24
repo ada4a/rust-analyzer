@@ -107,6 +107,7 @@ use crate::{
         abi::Safety,
         default_types,
         infer::{InferCtxt, ObligationInspector, traits::ObligationCause},
+        storeable::Storeable,
     },
     solver_errors::SolverDiagnostic,
     utils::TargetFeatureIsSafeInTarget,

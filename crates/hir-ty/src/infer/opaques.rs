@@ -9,6 +9,7 @@ use crate::{
     next_solver::{
         EarlyBinder, OpaqueTypeKey, SolverDefId, TypingMode,
         infer::{opaque_types::OpaqueHiddenType, traits::ObligationCause},
+        storeable::Storeable,
     },
 };
 

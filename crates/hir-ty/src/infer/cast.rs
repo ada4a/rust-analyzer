@@ -20,7 +20,7 @@ use crate::{
     infer::{AllowTwoPhase, InferenceContext, expr::ExprIsRead},
     next_solver::{
         BoundExistentialPredicates, ExistentialPredicate, ParamTy, Region, Ty, TyKind,
-        infer::traits::ObligationCause,
+        infer::traits::ObligationCause, storeable::Storeable,
     },
 };
 

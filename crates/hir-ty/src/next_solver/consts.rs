@@ -31,9 +31,7 @@ pub type AliasConst<'db> = rustc_type_ir::AliasConst<DbInterner<'db>>;
 pub type AliasConstKind<'db> = rustc_type_ir::AliasConstKind<DbInterner<'db>>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Const<'db> {
-    pub(super) interned: InternedRef<'db, ConstInterned>,
-}
+pub struct Const<'db>(pub(super) InternedRef<'db, ConstInterned>);
 
 #[derive(PartialEq, Eq, Hash, GenericTypeVisitable)]
 #[repr(align(4))] // Required for `GenericArg` bit-tagging.
@@ -59,7 +57,7 @@ impl<'db> Const<'db> {
             flags: flags.flags,
             outer_exclusive_binder: flags.outer_exclusive_binder,
         };
-        Self { interned: Interned::new_gc(ConstInterned(cached)) }
+        Self(Interned::new_gc(ConstInterned(cached)))
     }
 
     pub fn new(_interner: DbInterner<'db>, kind: ConstKind<'db>) -> Self {
@@ -67,7 +65,7 @@ impl<'db> Const<'db> {
     }
 
     pub fn inner(&self) -> &WithCachedTypeInfo<ConstKind<'db>> {
-        let inner = &self.interned.0;
+        let inner = &self.0.0;
         unsafe {
             std::mem::transmute::<
                 &WithCachedTypeInfo<ConstKind<'static>>,
@@ -256,7 +254,7 @@ impl<'db> IntoKind for Const<'db> {
 // SAFETY: manual impl is required in order to handle interned type
 unsafe impl<'db, V: super::WorldExposer> GenericTypeVisitable<V> for Const<'db> {
     fn generic_visit_with(&self, visitor: &mut V) {
-        if visitor.on_interned(self.interned).is_continue() {
+        if visitor.on_interned(self.0).is_continue() {
             self.kind().generic_visit_with(visitor);
         }
     }

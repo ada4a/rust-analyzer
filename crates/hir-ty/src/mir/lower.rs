@@ -55,6 +55,7 @@ use crate::{
         AliasConst, AliasConstKind, Const, DbInterner, ParamConst, ParamEnv, Region,
         StoredGenericArgs, StoredTy, TyKind, TypingMode,
         infer::{DbInternerInferExt, InferCtxt},
+        storeable::Storeable,
     },
 };
 

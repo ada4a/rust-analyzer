@@ -29,7 +29,7 @@ use crate::{
         UpvarCapture, closure::analysis::BorrowKind,
     },
     method_resolution::CandidateId,
-    next_solver::{ErrorGuaranteed, StoredTy, Ty, TyKind},
+    next_solver::{ErrorGuaranteed, StoredTy, Ty, TyKind, storeable::Storeable},
     utils::EnumerateAndAdjustIterator,
 };
 

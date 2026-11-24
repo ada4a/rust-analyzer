@@ -11,6 +11,7 @@ use hir_ty::{
         Const, ConstKind, DbInterner, GenericArgs, PatternKind, StoredTy, Ty, TyKind, TypingMode,
         ValueConst,
         infer::{DbInternerInferExt, traits::ObligationCause},
+        storeable::Storeable,
     },
     representability::{Representability, representability},
     traits::StoredParamEnvAndCrate,

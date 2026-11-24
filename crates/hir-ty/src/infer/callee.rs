@@ -22,6 +22,7 @@ use crate::{
     next_solver::{
         ConstKind, FnSig, Ty, TyKind,
         infer::{BoundRegionConversionTime, traits::ObligationCause},
+        storeable::Storeable,
     },
 };
 

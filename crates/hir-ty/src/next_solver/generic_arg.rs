@@ -55,11 +55,7 @@ impl<'db> GenericArgImpl<'db> {
             // SAFETY: We create it from an `InternedRef`, and it's never null.
             ptr: unsafe {
                 NonNull::new_unchecked(
-                    ty.interned
-                        .as_raw()
-                        .cast::<()>()
-                        .cast_mut()
-                        .map_addr(|addr| addr | Self::TY_TAG),
+                    ty.0.as_raw().cast::<()>().cast_mut().map_addr(|addr| addr | Self::TY_TAG),
                 )
             },
             _marker: PhantomData,
@@ -72,11 +68,7 @@ impl<'db> GenericArgImpl<'db> {
             // SAFETY: We create it from an `InternedRef`, and it's never null.
             ptr: unsafe {
                 NonNull::new_unchecked(
-                    ty.interned
-                        .as_raw()
-                        .cast::<()>()
-                        .cast_mut()
-                        .map_addr(|addr| addr | Self::CONST_TAG),
+                    ty.0.as_raw().cast::<()>().cast_mut().map_addr(|addr| addr | Self::CONST_TAG),
                 )
             },
             _marker: PhantomData,
@@ -89,11 +81,7 @@ impl<'db> GenericArgImpl<'db> {
             // SAFETY: We create it from an `InternedRef`, and it's never null.
             ptr: unsafe {
                 NonNull::new_unchecked(
-                    ty.interned
-                        .as_raw()
-                        .cast::<()>()
-                        .cast_mut()
-                        .map_addr(|addr| addr | Self::REGION_TAG),
+                    ty.0.as_raw().cast::<()>().cast_mut().map_addr(|addr| addr | Self::REGION_TAG),
                 )
             },
             _marker: PhantomData,
@@ -106,15 +94,15 @@ impl<'db> GenericArgImpl<'db> {
         // SAFETY: We can only be created from a `Ty`, a `Const` or a `Region`, and the tag will match.
         unsafe {
             match self.ptr.addr().get() & Self::KIND_MASK {
-                Self::TY_TAG => GenericArgKind::Type(Ty {
-                    interned: InternedRef::from_raw(ptr.cast::<TyInterned>()),
-                }),
-                Self::CONST_TAG => GenericArgKind::Const(Const {
-                    interned: InternedRef::from_raw(ptr.cast::<ConstInterned>()),
-                }),
-                Self::REGION_TAG => GenericArgKind::Lifetime(Region {
-                    interned: InternedRef::from_raw(ptr.cast::<RegionInterned>()),
-                }),
+                Self::TY_TAG => {
+                    GenericArgKind::Type(Ty(InternedRef::from_raw(ptr.cast::<TyInterned>())))
+                }
+                Self::CONST_TAG => {
+                    GenericArgKind::Const(Const(InternedRef::from_raw(ptr.cast::<ConstInterned>())))
+                }
+                Self::REGION_TAG => GenericArgKind::Lifetime(Region(InternedRef::from_raw(
+                    ptr.cast::<RegionInterned>(),
+                ))),
                 _ => unreachable_unchecked(),
             }
         }
@@ -128,12 +116,10 @@ impl<'db> GenericArgImpl<'db> {
         // `Term`, which cannot be constructed from a `Region`.
         unsafe {
             match self.ptr.addr().get() & Self::KIND_MASK {
-                Self::TY_TAG => {
-                    TermKind::Ty(Ty { interned: InternedRef::from_raw(ptr.cast::<TyInterned>()) })
+                Self::TY_TAG => TermKind::Ty(Ty(InternedRef::from_raw(ptr.cast::<TyInterned>()))),
+                Self::CONST_TAG => {
+                    TermKind::Const(Const(InternedRef::from_raw(ptr.cast::<ConstInterned>())))
                 }
-                Self::CONST_TAG => TermKind::Const(Const {
-                    interned: InternedRef::from_raw(ptr.cast::<ConstInterned>()),
-                }),
                 _ => unreachable_unchecked(),
             }
         }
@@ -149,9 +135,9 @@ impl Clone for StoredGenericArg {
     #[inline]
     fn clone(&self) -> Self {
         match self.ptr.kind() {
-            GenericArgKind::Lifetime(it) => std::mem::forget(it.interned.to_owned()),
-            GenericArgKind::Type(it) => std::mem::forget(it.interned.to_owned()),
-            GenericArgKind::Const(it) => std::mem::forget(it.interned.to_owned()),
+            GenericArgKind::Lifetime(it) => std::mem::forget(it.0.to_owned()),
+            GenericArgKind::Type(it) => std::mem::forget(it.0.to_owned()),
+            GenericArgKind::Const(it) => std::mem::forget(it.0.to_owned()),
         }
         Self { ptr: self.ptr }
     }
@@ -162,9 +148,9 @@ impl Drop for StoredGenericArg {
     fn drop(&mut self) {
         unsafe {
             match self.ptr.kind() {
-                GenericArgKind::Lifetime(it) => it.interned.decrement_refcount(),
-                GenericArgKind::Type(it) => it.interned.decrement_refcount(),
-                GenericArgKind::Const(it) => it.interned.decrement_refcount(),
+                GenericArgKind::Lifetime(it) => it.0.decrement_refcount(),
+                GenericArgKind::Type(it) => it.0.decrement_refcount(),
+                GenericArgKind::Const(it) => it.0.decrement_refcount(),
             }
         }
     }
@@ -285,8 +271,8 @@ impl Clone for StoredTerm {
     #[inline]
     fn clone(&self) -> Self {
         match self.ptr.term_kind() {
-            TermKind::Ty(it) => std::mem::forget(it.interned.to_owned()),
-            TermKind::Const(it) => std::mem::forget(it.interned.to_owned()),
+            TermKind::Ty(it) => std::mem::forget(it.0.to_owned()),
+            TermKind::Const(it) => std::mem::forget(it.0.to_owned()),
         }
         Self { ptr: self.ptr }
     }
@@ -297,8 +283,8 @@ impl Drop for StoredTerm {
     fn drop(&mut self) {
         unsafe {
             match self.ptr.term_kind() {
-                TermKind::Ty(it) => it.interned.decrement_refcount(),
-                TermKind::Const(it) => it.interned.decrement_refcount(),
+                TermKind::Ty(it) => it.0.decrement_refcount(),
+                TermKind::Const(it) => it.0.decrement_refcount(),
             }
         }
     }

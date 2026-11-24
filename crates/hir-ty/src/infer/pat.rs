@@ -37,6 +37,7 @@ use crate::{
             InferOk,
             traits::{Obligation, ObligationCause},
         },
+        storeable::Storeable,
     },
     utils::EnumerateAndAdjustIterator,
 };

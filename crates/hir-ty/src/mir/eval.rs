@@ -47,6 +47,7 @@ use crate::{
         ValTree,
         infer::{DbInternerInferExt, InferCtxt, traits::ObligationCause},
         obligation_ctxt::ObligationCtxt,
+        storeable::Storeable,
     },
     traits::FnTrait,
     utils::detect_variant_from_bytes,

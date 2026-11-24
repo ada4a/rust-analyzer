@@ -17,6 +17,7 @@ use crate::{
         fulfill::NextSolverError,
         infer::traits::{Obligation, ObligationCause},
         obligation_ctxt::ObligationCtxt,
+        storeable::Storeable,
     },
 };
 

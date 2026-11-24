@@ -64,7 +64,7 @@ use crate::{
     },
     next_solver::{
         Binder, BoundRegion, BoundRegionKind, DbInterner, GenericArgs, Region, Ty, TyKind,
-        Unnormalized, abi::Safety, infer::traits::ObligationCause, normalize,
+        Unnormalized, abi::Safety, infer::traits::ObligationCause, normalize, storeable::Storeable,
     },
 };
 

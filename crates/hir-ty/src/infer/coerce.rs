@@ -70,6 +70,7 @@ use crate::{
         },
         inspect::{InspectGoal, ProofTreeVisitor},
         obligation_ctxt::ObligationCtxt,
+        storeable::Storeable,
     },
     utils::TargetFeatureIsSafeInTarget,
 };

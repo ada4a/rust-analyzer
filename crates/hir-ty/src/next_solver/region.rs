@@ -28,9 +28,7 @@ pub mod region_constraint {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Region<'db> {
-    pub(super) interned: InternedRef<'db, RegionInterned>,
-}
+pub struct Region<'db>(pub(super) InternedRef<'db, RegionInterned>);
 
 #[derive(PartialEq, Eq, Hash, GenericTypeVisitable)]
 #[repr(align(4))] // Required for `GenericArg` bit-tagging.
@@ -49,7 +47,7 @@ impl<'db> Region<'db> {
     /// will become more difficult to use.
     pub fn new_without_interner(kind: RegionKind<'db>) -> Self {
         let kind = unsafe { std::mem::transmute::<RegionKind<'db>, RegionKind<'static>>(kind) };
-        Self { interned: Interned::new_gc(RegionInterned(kind)) }
+        Self(Interned::new_gc(RegionInterned(kind)))
     }
 
     pub fn new(_interner: DbInterner<'db>, kind: RegionKind<'db>) -> Self {
@@ -57,7 +55,7 @@ impl<'db> Region<'db> {
     }
 
     pub fn inner(&self) -> &RegionKind<'db> {
-        let inner = &self.interned.0;
+        let inner = &self.0.0;
         unsafe { std::mem::transmute::<&RegionKind<'static>, &RegionKind<'db>>(inner) }
     }
 
@@ -317,7 +315,7 @@ impl<'db> rustc_type_ir::inherent::Region<DbInterner<'db>> for Region<'db> {
 // SAFETY: manual impl is required in order to handle interned type
 unsafe impl<'db, V: super::WorldExposer> GenericTypeVisitable<V> for Region<'db> {
     fn generic_visit_with(&self, visitor: &mut V) {
-        if visitor.on_interned(self.interned).is_continue() {
+        if visitor.on_interned(self.0).is_continue() {
             self.kind().generic_visit_with(visitor);
         }
     }

@@ -16,6 +16,7 @@ use crate::{
             InferOk,
             traits::{Obligation, ObligationCause},
         },
+        storeable::Storeable,
     },
 };
 

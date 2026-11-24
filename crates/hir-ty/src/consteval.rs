@@ -28,6 +28,7 @@ use crate::{
         AliasConst, AliasConstKind, Allocation, Const, ConstKind, Consts, DbInterner, DefaultAny,
         GeneralConstIdWrapper, GenericArgs, ParamConst, ScalarInt, StoredAllocation,
         StoredEarlyBinder, StoredGenericArgs, Ty, TyKind, ValTreeKind, default_types,
+        storeable::Storeable,
     },
     traits::StoredParamEnvAndCrate,
 };

@@ -52,7 +52,10 @@ use rustc_type_ir::{BoundVar, BoundVarIndexKind, InferTy, MayBeErased, RegionVid
 
 use crate::{
     db::HirDatabase,
-    next_solver::infer::{DbInternerInferExt, InferCtxt},
+    next_solver::{
+        infer::{DbInternerInferExt, InferCtxt},
+        storeable::Storeable,
+    },
 };
 
 pub type Binder<'db, T> = rustc_type_ir::Binder<DbInterner<'db>, T>;

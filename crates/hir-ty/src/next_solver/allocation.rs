@@ -10,15 +10,13 @@ use crate::{
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Allocation<'db> {
-    interned: InternedRef<'db, AllocationInterned>,
-}
+pub struct Allocation<'db>(InternedRef<'db, AllocationInterned>);
 
 impl<'db> Allocation<'db> {
     pub fn new(data: AllocationData<'db>) -> Self {
         let data =
             unsafe { std::mem::transmute::<AllocationData<'db>, AllocationData<'static>>(data) };
-        Self { interned: Interned::new_gc(AllocationInterned(data)) }
+        Self(Interned::new_gc(AllocationInterned(data)))
     }
 }
 
@@ -27,7 +25,7 @@ impl<'db> std::ops::Deref for Allocation<'db> {
 
     #[inline]
     fn deref(&self) -> &Self::Target {
-        let inner = &self.interned.0;
+        let inner = &self.0.0;
         unsafe { std::mem::transmute::<&AllocationData<'static>, &AllocationData<'db>>(inner) }
     }
 }
@@ -35,7 +33,7 @@ impl<'db> std::ops::Deref for Allocation<'db> {
 // SAFETY: manual impl is required in order to handle interned type
 unsafe impl<'db, V: super::WorldExposer> GenericTypeVisitable<V> for Allocation<'db> {
     fn generic_visit_with(&self, visitor: &mut V) {
-        if visitor.on_interned(self.interned).is_continue() {
+        if visitor.on_interned(self.0).is_continue() {
             (**self).generic_visit_with(visitor);
         }
     }

@@ -12,6 +12,7 @@ use crate::{
     mir::{IsSigned, pad16},
     next_solver::{
         Const, Consts, DbInterner, ScalarInt, Ty, TyKind, WorldExposer, impl_stored_interned,
+        storeable::Storeable,
     },
 };
 
@@ -278,14 +279,12 @@ impl<'db> rustc_type_ir::inherent::ValueConst<DbInterner<'db>> for ValueConst<'d
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct ValTree<'db> {
-    interned: InternedRef<'db, ValTreeInterned>,
-}
+pub struct ValTree<'db>(InternedRef<'db, ValTreeInterned>);
 
 // SAFETY: manual impl is required in order to handle interned type
 unsafe impl<'db, V: WorldExposer> GenericTypeVisitable<V> for ValTree<'db> {
     fn generic_visit_with(&self, visitor: &mut V) {
-        if visitor.on_interned(self.interned).is_continue() {
+        if visitor.on_interned(self.0).is_continue() {
             self.inner().generic_visit_with(visitor);
         }
     }
@@ -337,7 +336,7 @@ impl<'db> ValTree<'db> {
     // TODO: make this take `interner`, similarly to `Ty::new`?
     pub fn new(kind: ValTreeKind<'db>) -> Self {
         let kind = unsafe { std::mem::transmute::<ValTreeKind<'db>, ValTreeKind<'static>>(kind) };
-        Self { interned: Interned::new_gc(ValTreeInterned(kind)) }
+        Self(Interned::new_gc(ValTreeInterned(kind)))
     }
 
     /// Returns the zero-sized valtree: `Branch([])`.
@@ -351,7 +350,7 @@ impl<'db> ValTree<'db> {
 
     #[inline]
     pub fn inner(&self) -> &ValTreeKind<'db> {
-        let inner = &self.interned.0;
+        let inner = &self.0.0;
         unsafe { std::mem::transmute::<&ValTreeKind<'static>, &ValTreeKind<'db>>(inner) }
     }
 
@@ -362,6 +361,6 @@ impl<'db> ValTree<'db> {
 
 impl std::fmt::Debug for ValTree<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.interned.fmt(f)
+        self.0.fmt(f)
     }
 }

@@ -293,12 +293,16 @@ macro_rules! impl_foldable_for_stored_type {
                 self,
                 folder: &mut F,
             ) -> Result<Self, F::Error> {
+                #[allow(unused_imports)] // some callsites may have the trait in scope already
+                use ::hir_ty::next_solver::storeable::Storeable;
                 Ok(self.as_ref().try_fold_with(folder)?.store())
             }
             fn fold_with<F: rustc_type_ir::TypeFolder<DbInterner<'db>>>(
                 self,
                 folder: &mut F,
             ) -> Self {
+                #[allow(unused_imports)] // some callsites may have the trait in scope already
+                use ::hir_ty::next_solver::storeable::Storeable;
                 self.as_ref().fold_with(folder).store()
             }
         }
@@ -309,19 +313,17 @@ pub(crate) use impl_foldable_for_stored_type;
 macro_rules! impl_stored_interned {
     ( $storage:ident, $name:ident, $stored_name:ident $(,)? ) => {
         #[derive(Clone, PartialEq, Eq, Hash, ::salsa::SalsaValue)]
-        pub struct $stored_name {
-            interned: ::intern::Interned<$storage>,
-        }
+        pub struct $stored_name(::intern::Interned<$storage>);
 
         impl $stored_name {
             #[inline]
             fn new(it: $name<'_>) -> Self {
-                Self { interned: it.interned.to_owned() }
+                Self(it.0.to_owned())
             }
 
             #[inline]
             pub fn as_ref<'a, 'db>(&'a self) -> $name<'db> {
-                let it = $name { interned: self.interned.as_ref() };
+                let it = $name(self.0.as_ref());
                 unsafe { std::mem::transmute::<$name<'a>, $name<'db>>(it) }
             }
         }
@@ -329,13 +331,6 @@ macro_rules! impl_stored_interned {
         impl std::fmt::Debug for $stored_name {
             fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
                 self.as_ref().fmt(f)
-            }
-        }
-
-        impl $name<'_> {
-            #[inline]
-            pub fn store(self) -> $stored_name {
-                $stored_name::new(self)
             }
         }
 

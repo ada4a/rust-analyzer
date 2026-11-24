@@ -38,6 +38,7 @@ use crate::{
             traits::{Obligation, ObligationCause},
         },
         obligation_ctxt::ObligationCtxt,
+        storeable::Storeable,
     },
 };
 

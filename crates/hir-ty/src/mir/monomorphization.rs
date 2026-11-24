@@ -12,6 +12,7 @@ use rustc_type_ir::{
     FallibleTypeFolder, TypeFlags, TypeFoldable, TypeSuperFoldable, TypeVisitableExt,
 };
 
+use crate::next_solver::storeable::Storeable;
 use crate::{
     InferBodyId, ParamEnvAndCrate,
     next_solver::{

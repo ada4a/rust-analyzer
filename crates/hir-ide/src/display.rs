@@ -32,6 +32,7 @@ use hir_def::{
     visibility::Visibility,
 };
 use hir_expand::{mod_path::PathKind, name::Name};
+use hir_ty::next_solver::storeable::Storeable;
 use intern::{Internable, Interned, sym};
 use itertools::Itertools;
 use la_arena::ArenaMap;
