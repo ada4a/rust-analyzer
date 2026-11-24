@@ -1402,11 +1402,7 @@ impl<'a, 'db> MirLowerCtx<'a, 'db> {
         let konst = Const::new_alias(
             interner,
             IsRigid::No,
-            AliasConst::new(
-                interner,
-                AliasConstKind::new_from_def_id(interner, const_id.into()),
-                subst,
-            ),
+            AliasConst::new(interner, AliasConstKind::Anon { def_id: const_id.into() }, subst),
         );
         let ty = match const_id {
             GeneralConstId::ConstId(id) => self.db.value_ty(id.into()).unwrap(),

@@ -1484,11 +1484,12 @@ impl<'db> Interner for DbInterner<'db> {
 
     fn for_each_relevant_impl<R: VisitorResult>(
         self,
-        trait_def_id: Self::TraitId,
-        self_ty: Self::Ty,
+        trait_ref: rustc_type_ir::TraitRef<Self>,
         mut f: impl FnMut(Self::ImplId) -> R,
     ) -> R {
         let krate = self.krate.expect("trait solving requires setting `DbInterner::krate`");
+        let self_ty = trait_ref.self_ty();
+        let trait_def_id = trait_ref.def_id;
         let trait_block = trait_def_id.0.loc(self.db).container.block(self.db);
         let mut in_self_and_deps = None;
         let mut in_self_and_deps = || {
