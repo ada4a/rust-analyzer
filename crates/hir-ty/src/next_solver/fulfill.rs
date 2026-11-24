@@ -10,7 +10,7 @@ use rustc_next_trait_solver::{
 use rustc_type_ir::{
     Interner, TypeSuperVisitable, TypeVisitable, TypeVisitableExt, TypeVisitor,
     inherent::IntoKind,
-    solve::{Certainty, NoSolution},
+    solve::{Certainty, ComputeGoalFastPathOutcome, NoSolution},
 };
 
 use crate::{
@@ -172,16 +172,13 @@ impl<'db> FulfillmentCtxt<'db> {
 
                 let goal = obligation.as_goal();
                 let delegate = <&SolverContext<'db>>::from(infcx);
-                if let Some(certainty) =
-                    delegate.compute_goal_fast_path(goal, obligation.cause.span())
-                {
-                    match certainty {
-                        Certainty::Yes => {}
-                        Certainty::Maybe { .. } => {
-                            self.obligations.register(obligation, None);
-                        }
+                match delegate.compute_goal_fast_path(goal, obligation.cause.span()) {
+                    ComputeGoalFastPathOutcome::NoFastPath => {}
+                    ComputeGoalFastPathOutcome::TriviallyHolds => continue,
+                    ComputeGoalFastPathOutcome::TriviallyStalled { stalled_on } => {
+                        self.obligations.register(obligation, Some(stalled_on));
+                        continue;
                     }
-                    continue;
                 }
 
                 let result = delegate.evaluate_root_goal(goal, obligation.cause.span(), stalled_on);

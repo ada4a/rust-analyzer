@@ -6,10 +6,8 @@ use hir_def::{
 };
 use rustc_next_trait_solver::delegate::SolverDelegate;
 use rustc_type_ir::{
-    AliasTyKind, GenericArgKind, InferCtxtLike, InferTy, Interner, PredicatePolarity, TypeFlags,
-    TypeFoldable, TypeVisitableExt,
-    inherent::{Const as _, IntoKind, Term as _, Ty as _},
-    lang_items::SolverTraitLangItem,
+    AliasTyKind, GenericArgKind, TypeFoldable,
+    inherent::{Const as _, IntoKind as _},
     solve::{Certainty, FetchEligibleAssocItemResponse, NoSolution, VisibleForLeakCheck},
 };
 use tracing::debug;
@@ -19,11 +17,11 @@ use crate::{
     db::GeneralConstId,
     next_solver::{
         AliasConst, AliasConstKind, AliasTy, AnyImplId, CanonicalVarKind, Clause, ClauseKind,
-        CoercePredicate, Const, DbInterner, ErrorGuaranteed, GenericArg, GenericArgs,
-        ImplOrTraitAssocTermId, OpaqueTyIdWrapper, ParamEnv, Predicate, PredicateKind,
-        RegionConstraint, SubtypePredicate, TermId, TraitAssocTermId, Ty, TyKind, TypingMode,
+        ComputeGoalFastPathOutcome, Const, DbInterner, ErrorGuaranteed, GenericArg, GenericArgs,
+        ImplOrTraitAssocTermId, OpaqueTyIdWrapper, ParamEnv, Predicate, RegionConstraint, TermId,
+        TraitAssocTermId, Ty, TyKind, TypingMode,
         infer::{DbInternerInferExt, InferCtxt, canonical::instantiate::CanonicalExt},
-        util::{BottomUpFolder, sizedness_fast_path},
+        util::BottomUpFolder,
     },
 };
 
@@ -68,99 +66,14 @@ impl<'db> SolverDelegate for SolverContext<'db> {
 
     fn compute_goal_fast_path(
         &self,
-        goal: rustc_type_ir::solve::Goal<
+        _goal: rustc_type_ir::solve::Goal<
             Self::Interner,
             <Self::Interner as rustc_type_ir::Interner>::Predicate,
         >,
         _span: <Self::Interner as rustc_type_ir::Interner>::Span,
-    ) -> Option<Certainty> {
-        if let Some(trait_pred) = goal.predicate.as_trait_clause() {
-            if self.shallow_resolve(trait_pred.self_ty().skip_binder()).is_ty_var()
-                // We don't do this fast path when opaques are defined since we may
-                // eventually use opaques to incompletely guide inference via ty var
-                // self types.
-                // FIXME: Properly consider opaques here.
-                && self.inner.borrow_mut().opaque_types().is_empty()
-            {
-                return Some(Certainty::AMBIGUOUS);
-            }
-
-            if trait_pred.polarity() == PredicatePolarity::Positive {
-                match self.0.interner.as_trait_lang_item(trait_pred.def_id()) {
-                    Some(SolverTraitLangItem::Sized) | Some(SolverTraitLangItem::MetaSized) => {
-                        let predicate = self.resolve_vars_if_possible(goal.predicate);
-                        if sizedness_fast_path(self.interner, predicate, goal.param_env) {
-                            return Some(Certainty::Yes);
-                        }
-                    }
-                    Some(SolverTraitLangItem::Copy | SolverTraitLangItem::Clone) => {
-                        let self_ty =
-                            self.resolve_vars_if_possible(trait_pred.self_ty().skip_binder());
-                        // Unlike `Sized` traits, which always prefer the built-in impl,
-                        // `Copy`/`Clone` may be shadowed by a param-env candidate which
-                        // could force a lifetime error or guide inference. While that's
-                        // not generally desirable, it is observable, so for now let's
-                        // ignore this fast path for types that have regions or infer.
-                        if !self_ty
-                            .has_type_flags(TypeFlags::HAS_FREE_REGIONS | TypeFlags::HAS_INFER)
-                            && self_ty.is_trivially_pure_clone_copy()
-                        {
-                            return Some(Certainty::Yes);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
-
-        let pred = goal.predicate.kind();
-        match pred.no_bound_vars()? {
-            PredicateKind::DynCompatible(def_id)
-                if self.0.interner.trait_is_dyn_compatible(def_id) =>
-            {
-                Some(Certainty::Yes)
-            }
-            PredicateKind::Clause(ClauseKind::RegionOutlives(outlives)) => {
-                self.0.sub_regions(outlives.1, outlives.0);
-                Some(Certainty::Yes)
-            }
-            PredicateKind::Clause(ClauseKind::TypeOutlives(outlives)) => {
-                self.0.register_type_outlives_constraint(outlives.0, outlives.1);
-
-                Some(Certainty::Yes)
-            }
-            PredicateKind::Subtype(SubtypePredicate { a, b, .. })
-            | PredicateKind::Coerce(CoercePredicate { a, b }) => {
-                match (self.shallow_resolve(a).kind(), self.shallow_resolve(b).kind()) {
-                    (
-                        TyKind::Infer(InferTy::TyVar(a_vid)),
-                        TyKind::Infer(InferTy::TyVar(b_vid)),
-                    ) => {
-                        self.sub_unify_ty_vids_raw(a_vid, b_vid);
-                        Some(Certainty::AMBIGUOUS)
-                    }
-                    _ => None,
-                }
-            }
-            PredicateKind::Clause(ClauseKind::ConstArgHasType(ct, _)) => {
-                if self.shallow_resolve_const(ct).is_ct_infer() {
-                    Some(Certainty::AMBIGUOUS)
-                } else {
-                    None
-                }
-            }
-            PredicateKind::Clause(ClauseKind::WellFormed(arg)) => {
-                let arg = self.shallow_resolve_term(arg);
-                if arg.is_trivially_wf(self.interner) {
-                    Some(Certainty::Yes)
-                } else if arg.is_infer() {
-                    Some(Certainty::AMBIGUOUS)
-                } else {
-                    None
-                }
-            }
-            _ => None,
-        }
+    ) -> ComputeGoalFastPathOutcome<'db> {
+        // FIXME: re-vendor from rustc
+        ComputeGoalFastPathOutcome::NoFastPath
     }
 
     fn fresh_var_for_kind_with_span(&self, arg: GenericArg<'db>, span: Span) -> GenericArg<'db> {
