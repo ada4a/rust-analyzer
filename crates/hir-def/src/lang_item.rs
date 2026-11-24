@@ -912,7 +912,7 @@ language_item_table! { $ LangItems =>
     EhPersonality,           sym::eh_personality,      FunctionId;
     EhCatchTypeinfo,         sym::eh_catch_typeinfo,   StaticId;
 
-    OwnedBox,                sym::owned_box,           StructId;
+    OwnedBox,                sym::owned_box,           StructId,              solver;
 
     PhantomData,             sym::phantom_data,        StructId;
 
