@@ -311,7 +311,31 @@ macro_rules! impl_foldable_for_stored_type {
 pub(crate) use impl_foldable_for_stored_type;
 
 macro_rules! impl_stored_interned {
+    // The usual case. Example:
+    // ```
+    // impl_stored_interned!(FooInterned, Foo, StoredFoo);
+    // ```
     ( $storage:ident, $name:ident, $stored_name:ident $(,)? ) => {
+        impl_stored_interned!(@ $storage, $name, $name, $stored_name);
+    };
+    // This is for use with types which have been upstreamed to `rustc_type_ir`. Example:
+    // ```
+    // impl_stored_interned!(ConstInterned, Const (upstreamed), StoredConst);
+    // ```
+    //
+    // The reason we need this is subtle:
+    // 1. in `rustc_type_ir`, the types are tuple structs
+    // 2. in `hir_ty`, we re-export the types as follows:
+    // ```
+    // type Const<'db> = rustc_type_ir::Const<DbInterner<'db>>;
+    // ```
+    // but that only re-exports the type itself, and not the tuple struct constructor,
+    // so that `Const(self.0.as_ref())` doesn't work. Because of that, we need to call
+    // `rustc_type_ir::Const` instead.
+    ( $storage:ident, $name:ident (upstreamed), $stored_name:ident $(,)? ) => {
+        impl_stored_interned!(@ $storage, $name, rustc_type_ir::$name, $stored_name);
+    };
+    (@ $storage:ident, $name:ident, $constructor:path, $stored_name:ident $(,)? ) => {
         #[derive(Clone, PartialEq, Eq, Hash, ::salsa::SalsaValue)]
         pub struct $stored_name(::intern::Interned<$storage>);
 
@@ -323,7 +347,7 @@ macro_rules! impl_stored_interned {
 
             #[inline]
             pub fn as_ref<'a, 'db>(&'a self) -> $name<'db> {
-                let it = $name(self.0.as_ref());
+                let it = $constructor(self.0.as_ref());
                 unsafe { std::mem::transmute::<$name<'a>, $name<'db>>(it) }
             }
         }
