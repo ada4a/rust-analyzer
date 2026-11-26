@@ -1353,6 +1353,8 @@ impl<'db> HirDisplay<'db> for Ty<'db> {
             }
             TyKind::FnDef(def, args) => {
                 let def = def.0;
+                // FIXME(rust#156581): handle late-bound vars correctly
+                let args = args.no_bound_vars().unwrap();
                 let sig =
                     db.callable_item_signature(def).instantiate(interner, args).skip_norm_wip();
 

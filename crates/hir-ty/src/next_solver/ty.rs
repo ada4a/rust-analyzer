@@ -604,9 +604,13 @@ impl<'db> Ty<'db> {
 
     pub fn callable_sig(self, interner: DbInterner<'db>) -> Option<Binder<'db, FnSig<'db>>> {
         match self.kind() {
-            TyKind::FnDef(callable, args) => {
-                Some(interner.fn_sig(callable).instantiate(interner, args).skip_norm_wip())
-            }
+            TyKind::FnDef(callable, args) => Some(
+                interner
+                    .fn_sig(callable)
+                    // FIXME(rust#156581): handle late-bound vars correctly
+                    .instantiate(interner, args.no_bound_vars().unwrap())
+                    .skip_norm_wip(),
+            ),
             TyKind::FnPtr(sig, hdr) => Some(sig.with(hdr)),
             TyKind::Closure(_, closure_args) => {
                 Some(interner.signature_unclosure(closure_args.as_closure().sig(), Safety::Safe))
@@ -1262,7 +1266,7 @@ impl<'db> rustc_type_ir::inherent::Ty<DbInterner<'db>> for Ty<'db> {
     fn new_fn_def(
         interner: DbInterner<'db>,
         def_id: CallableIdWrapper,
-        args: <DbInterner<'db> as Interner>::GenericArgs,
+        args: rustc_type_ir::Binder<DbInterner<'db>, <DbInterner<'db> as Interner>::GenericArgs>,
     ) -> Self {
         Ty::new(interner, TyKind::FnDef(def_id, args))
     }

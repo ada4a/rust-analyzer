@@ -1643,18 +1643,29 @@ pub(crate) fn ty_query<'db>(db: &'db dyn HirDatabase, def: TyDefId) -> EarlyBind
     }
 }
 
-/// Build the declared type of a function. This should not need to look at the
-/// function body.
-fn type_for_fn<'db>(db: &'db dyn HirDatabase, def: FunctionId) -> EarlyBinder<'db, Ty<'db>> {
+/// Helper to create `TyKind::FnDef` for callable things. Mimics `new_bound_fn_def` in
+/// https://github.com/rust-lang/rust/blob/b3d5b3ffa10b2a162f2a2b001378d46e32ec3980/compiler/rustc_hir_analysis/src/collect/type_of.rs#L63-L78
+fn type_for_callable<'db>(
+    db: &'db dyn HirDatabase,
+    def: CallableDefId,
+) -> EarlyBinder<'db, Ty<'db>> {
     let interner = DbInterner::new_no_crate(db);
+    let args = GenericArgs::identity_for_item(interner, def.into());
     EarlyBinder::bind(
         interner,
         Ty::new_fn_def(
             interner,
-            CallableDefId::FunctionId(def).into(),
-            GenericArgs::identity_for_item(interner, def.into()),
+            def.into(),
+            // FIXME: extract the `BoundVarKinds` out of the generics and bind them here
+            Binder::dummy(args),
         ),
     )
+}
+
+/// Build the declared type of a function. This should not need to look at the
+/// function body.
+fn type_for_fn<'db>(db: &'db dyn HirDatabase, def: FunctionId) -> EarlyBinder<'db, Ty<'db>> {
+    type_for_callable(db, def.into())
 }
 
 pub(crate) fn type_for_const<'db>(
@@ -1729,18 +1740,7 @@ fn type_for_struct_constructor<'db>(
     match struct_data.shape {
         FieldsShape::Record => None,
         FieldsShape::Unit => Some(type_for_adt(db, def.into())),
-        FieldsShape::Tuple => {
-            let interner = DbInterner::new_no_crate(db);
-            let def = CallableDefId::StructId(def);
-            Some(EarlyBinder::bind(
-                interner,
-                Ty::new_fn_def(
-                    interner,
-                    def.into(),
-                    GenericArgs::identity_for_item(interner, def.into()),
-                ),
-            ))
-        }
+        FieldsShape::Tuple => Some(type_for_callable(db, def.into())),
     }
 }
 
@@ -1753,18 +1753,7 @@ fn type_for_enum_variant_constructor<'db>(
     match struct_data.shape {
         FieldsShape::Record => None,
         FieldsShape::Unit => Some(type_for_adt(db, def.loc(db).parent.into())),
-        FieldsShape::Tuple => {
-            let interner = DbInterner::new_no_crate(db);
-            let def = CallableDefId::EnumVariantId(def);
-            Some(EarlyBinder::bind(
-                interner,
-                Ty::new_fn_def(
-                    interner,
-                    def.into(),
-                    GenericArgs::identity_for_item(interner, def.into()),
-                ),
-            ))
-        }
+        FieldsShape::Tuple => Some(type_for_callable(db, def.into())),
     }
 }
 

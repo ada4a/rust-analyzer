@@ -1192,6 +1192,8 @@ impl<'db> SourceAnalyzer<'db> {
                                 }
                                 Some(func_ty) => {
                                     if let TyKind::FnDef(_fn_def, subs) = func_ty.kind() {
+                                        // FIXME(rust#156581): handle late-bound vars correctly
+                                        let subs = subs.no_bound_vars().unwrap();
                                         let (fn_, subst) = self
                                             .resolve_impl_method_or_trait_def_with_subst(
                                                 db, f_in_trait, subs,
@@ -1475,6 +1477,8 @@ impl<'db> SourceAnalyzer<'db> {
                             CallableDefId::FunctionId(id) => id.into(),
                             CallableDefId::EnumVariantId(_) => return None,
                         };
+                        // FIXME(rust#156581): handle late-bound vars correctly
+                        let subst = subst.no_bound_vars().unwrap();
                         (
                             GenericSubstitution::new(generic_def_id, subst, self.type_owner),
                             PathResolution::Def(ModuleDefId::from(fn_id.0).into()),

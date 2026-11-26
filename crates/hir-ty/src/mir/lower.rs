@@ -52,7 +52,7 @@ use crate::{
         return_slot,
     },
     next_solver::{
-        AliasConst, AliasConstKind, Const, DbInterner, ParamConst, ParamEnv, Region,
+        AliasConst, AliasConstKind, Binder, Const, DbInterner, ParamConst, ParamEnv, Region,
         RegionExt as _, StoredGenericArgs, StoredTy, TyKind, TypingMode,
         infer::{DbInternerInferExt, InferCtxt},
         storeable::Storeable,
@@ -585,7 +585,8 @@ impl<'a, 'db> MirLowerCtx<'a, 'db> {
                     let ty = Ty::new_fn_def(
                         self.interner(),
                         CallableDefId::FunctionId(func_id).into(),
-                        generic_args,
+                        // FIXME(rust#156581): actually instantiate the binder correctly
+                        Binder::dummy(generic_args),
                     );
                     let func = Operand::from_bytes(Box::default(), ty);
                     return self.lower_call_and_args(
@@ -643,7 +644,8 @@ impl<'a, 'db> MirLowerCtx<'a, 'db> {
                             method_name.display(self.db, self.edition()).to_string(),
                         )
                     })?;
-                let func = Operand::from_fn(self.db, func_id, generic_args);
+                // FIXME(rust#156581): actually instantiate the binder correctly
+                let func = Operand::from_fn(self.db, func_id, Binder::dummy(generic_args));
                 self.lower_call_and_args(
                     func,
                     iter::once(*receiver).chain(args.iter().copied()),
@@ -1005,7 +1007,8 @@ impl<'a, 'db> MirLowerCtx<'a, 'db> {
                 if !is_builtin
                     && let Some((func_id, generic_args)) = self.infer.method_resolution(expr_id)
                 {
-                    let func = Operand::from_fn(self.db, func_id, generic_args);
+                    // FIXME(rust#156581): actually instantiate the binder correctly
+                    let func = Operand::from_fn(self.db, func_id, Binder::dummy(generic_args));
                     return self.lower_call_and_args(
                         func,
                         [*lhs, *rhs].into_iter(),

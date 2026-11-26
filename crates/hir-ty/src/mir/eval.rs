@@ -42,7 +42,7 @@ use crate::{
     layout::{Layout, LayoutError, RustcEnumVariantIdx, RustcFieldIdx},
     method_resolution::{is_dyn_method, lookup_impl_const},
     next_solver::{
-        AliasConst, AliasConstKind, AliasTy, Allocation, AllocationData, Const, ConstKind,
+        AliasConst, AliasConstKind, AliasTy, Allocation, AllocationData, Binder, Const, ConstKind,
         DbInterner, ErrorGuaranteed, GenericArgs, Region, StoredTy, Ty, TyKind, TypingMode,
         ValTree,
         infer::{DbInternerInferExt, InferCtxt, traits::ObligationCause},
@@ -2640,13 +2640,15 @@ impl<'a, 'db> Evaluator<'a, 'db> {
     fn exec_fn_def(
         &mut self,
         def: CallableDefId,
-        generic_args: GenericArgs<'db>,
+        generic_args: Binder<'db, GenericArgs<'db>>,
         destination: Interval,
         args: &[IntervalAndTy<'db>],
         locals: &Locals<'a, 'db>,
         target_bb: Option<BasicBlockId>,
         span: MirSpan,
     ) -> Result<'db, Option<StackFrame<'a, 'db>>> {
+        // FIXME(rust#156581): handle late-bound vars correctly
+        let generic_args = generic_args.no_bound_vars().unwrap();
         match def {
             CallableDefId::FunctionId(def) => {
                 if self.detect_fn_trait(def).is_some() {
@@ -3124,7 +3126,8 @@ pub fn render_const_using_debug_impl<'db>(
     let debug_fmt_fn_ptr = evaluator.vtable_map.id(Ty::new_fn_def(
         evaluator.interner(),
         CallableDefId::FunctionId(debug_fmt_fn).into(),
-        GenericArgs::new_from_slice(&[ty.into()]),
+        // FIXME(rust#156581): actually instantiate the binder correctly
+        Binder::dummy(GenericArgs::new_from_slice(&[ty.into()])),
     ));
     evaluator.write_memory(argument.offset(ptr_size), &debug_fmt_fn_ptr.to_le_bytes())?;
     // Since Rust 1.93 `core::fmt::Arguments` is two words wide:

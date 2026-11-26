@@ -399,7 +399,9 @@ impl<'db> InferenceContext<'db> {
                 continue;
             }
 
-            if let Some(const_arg) = fn_generic_args.get(const_idx).and_then(|it| it.konst())
+            // FIXME(rust#156581): handle late-bound vars correctly
+            if let Some(const_arg) =
+                fn_generic_args.no_bound_vars().unwrap().get(const_idx).and_then(|it| it.konst())
                 && let ConstKind::Infer(_) = const_arg.kind()
             {
                 // Instantiate the generic arg with an error type, to prevent errors from it.
@@ -437,7 +439,8 @@ impl<'db> InferenceContext<'db> {
                 let fn_sig = self
                     .db
                     .callable_item_signature(def_id.0)
-                    .instantiate(self.interner(), args)
+                    // FIXME(rust#156581): handle late-bound vars correctly
+                    .instantiate(self.interner(), args.no_bound_vars().unwrap())
                     .skip_norm_wip();
                 (fn_sig, Some(def_id.0))
             }

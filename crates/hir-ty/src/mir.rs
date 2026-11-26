@@ -22,7 +22,7 @@ use crate::{
     db::{HirDatabase, InternedClosureId},
     infer::PointerCast,
     next_solver::{
-        Allocation, AllocationData, DbInterner, ErrorGuaranteed, GenericArgs, ParamEnv,
+        Allocation, AllocationData, Binder, DbInterner, ErrorGuaranteed, GenericArgs, ParamEnv,
         StoredAllocation, StoredConst, StoredGenericArgs, StoredTy, Ty, TyKind,
         infer::{InferCtxt, traits::ObligationCause},
         interned_slice,
@@ -135,7 +135,7 @@ impl<'db> Operand {
     fn from_fn(
         db: &'db dyn HirDatabase,
         func_id: hir_def::FunctionId,
-        generic_args: GenericArgs<'db>,
+        generic_args: Binder<'db, GenericArgs<'db>>,
     ) -> Operand {
         let interner = DbInterner::new_no_crate(db);
         let ty = Ty::new_fn_def(interner, CallableDefId::FunctionId(func_id).into(), generic_args);

@@ -4,6 +4,7 @@ use hir_def::FunctionId;
 
 use super::*;
 use crate::{
+    Binder,
     mir::{MutBorrowKind, Operand, OperandKind},
     next_solver::Region,
 };
@@ -278,7 +279,8 @@ impl<'db> MirLowerCtx<'_, 'db> {
         let index_fn_op = Operand::const_zst(Ty::new_fn_def(
             self.interner(),
             CallableDefId::FunctionId(index_fn.0).into(),
-            index_fn.1,
+            // FIXME(rust#156581): actually instantiate the binder correctly
+            Binder::dummy(index_fn.1),
         ));
         let Some(current) = self.lower_call(
             index_fn_op,
@@ -326,7 +328,8 @@ impl<'db> MirLowerCtx<'_, 'db> {
         let deref_fn_op = Operand::const_zst(Ty::new_fn_def(
             self.interner(),
             CallableDefId::FunctionId(deref_fn).into(),
-            GenericArgs::new_from_slice(&[source_ty.into()]),
+            // FIXME(rust#156581): actually instantiate the binder correctly
+            Binder::dummy(GenericArgs::new_from_slice(&[source_ty.into()])),
         ));
         let mut result = self.temp(target_ty_ref, current, span)?.into();
         let Some(current) = self.lower_call(

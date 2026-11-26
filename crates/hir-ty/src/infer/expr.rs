@@ -32,7 +32,7 @@ use crate::{
     lower::lower_mutability,
     method_resolution::{self, CandidateId, MethodCallee, MethodError},
     next_solver::{
-        ClauseKind, FnSig, Ty, TyKind, TypeError,
+        Binder, ClauseKind, FnSig, Ty, TyKind, TypeError,
         infer::{
             BoundRegionConversionTime, InferOk,
             traits::{Obligation, ObligationCause},
@@ -791,7 +791,11 @@ impl<'db> InferenceContext<'db> {
                                     this.interner(),
                                     this.interner()
                                         .fn_sig(def)
-                                        .instantiate(this.interner(), parameters)
+                                        .instantiate(
+                                            this.interner(),
+                                            // FIXME(rust#156581): handle late-bound vars correctly
+                                            parameters.no_bound_vars().unwrap(),
+                                        )
                                         .skip_norm_wip(),
                                 );
                                 _ = this.coerce(
@@ -1760,7 +1764,12 @@ impl<'db> InferenceContext<'db> {
                 CallableDefId::StructId(it) => it.into(),
                 CallableDefId::EnumVariantId(it) => it.loc(self.db).parent.into(),
             };
-            self.add_required_obligations_for_value_path(tgt_expr.into(), def_id, args);
+            self.add_required_obligations_for_value_path(
+                tgt_expr.into(),
+                def_id,
+                // FIXME(rust#156581): handle late-bound vars correctly
+                args.no_bound_vars().unwrap(),
+            );
         }
 
         self.check_call_arguments(
@@ -1857,7 +1866,8 @@ impl<'db> InferenceContext<'db> {
                         Ty::new_fn_def(
                             self.interner(),
                             CallableDefId::FunctionId(it.def_id).into(),
-                            it.args,
+                            // FIXME(rust#156581): actually instantiate the binder correctly
+                            Binder::dummy(it.args),
                         ),
                         it.sig,
                         true,
