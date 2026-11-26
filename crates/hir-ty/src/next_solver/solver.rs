@@ -66,6 +66,103 @@ impl<'db> SolverDelegate for SolverContext<'db> {
         (SolverContext(infcx), value, vars)
     }
 
+    fn compute_goal_fast_path(
+        &self,
+        goal: rustc_type_ir::solve::Goal<
+            Self::Interner,
+            <Self::Interner as rustc_type_ir::Interner>::Predicate,
+        >,
+        _span: <Self::Interner as rustc_type_ir::Interner>::Span,
+    ) -> Option<Certainty> {
+        if let Some(trait_pred) = goal.predicate.as_trait_clause() {
+            if self.shallow_resolve(trait_pred.self_ty().skip_binder()).is_ty_var()
+                // We don't do this fast path when opaques are defined since we may
+                // eventually use opaques to incompletely guide inference via ty var
+                // self types.
+                // FIXME: Properly consider opaques here.
+                && self.inner.borrow_mut().opaque_types().is_empty()
+            {
+                return Some(Certainty::AMBIGUOUS);
+            }
+
+            if trait_pred.polarity() == PredicatePolarity::Positive {
+                match self.0.interner.as_trait_lang_item(trait_pred.def_id()) {
+                    Some(SolverTraitLangItem::Sized) | Some(SolverTraitLangItem::MetaSized) => {
+                        let predicate = self.resolve_vars_if_possible(goal.predicate);
+                        if sizedness_fast_path(self.interner, predicate, goal.param_env) {
+                            return Some(Certainty::Yes);
+                        }
+                    }
+                    Some(SolverTraitLangItem::Copy | SolverTraitLangItem::Clone) => {
+                        let self_ty =
+                            self.resolve_vars_if_possible(trait_pred.self_ty().skip_binder());
+                        // Unlike `Sized` traits, which always prefer the built-in impl,
+                        // `Copy`/`Clone` may be shadowed by a param-env candidate which
+                        // could force a lifetime error or guide inference. While that's
+                        // not generally desirable, it is observable, so for now let's
+                        // ignore this fast path for types that have regions or infer.
+                        if !self_ty
+                            .has_type_flags(TypeFlags::HAS_FREE_REGIONS | TypeFlags::HAS_INFER)
+                            && self_ty.is_trivially_pure_clone_copy()
+                        {
+                            return Some(Certainty::Yes);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        let pred = goal.predicate.kind();
+        match pred.no_bound_vars()? {
+            PredicateKind::DynCompatible(def_id)
+                if self.0.interner.trait_is_dyn_compatible(def_id) =>
+            {
+                Some(Certainty::Yes)
+            }
+            PredicateKind::Clause(ClauseKind::RegionOutlives(outlives)) => {
+                self.0.sub_regions(outlives.1, outlives.0);
+                Some(Certainty::Yes)
+            }
+            PredicateKind::Clause(ClauseKind::TypeOutlives(outlives)) => {
+                self.0.register_type_outlives_constraint(outlives.0, outlives.1);
+
+                Some(Certainty::Yes)
+            }
+            PredicateKind::Subtype(SubtypePredicate { a, b, .. })
+            | PredicateKind::Coerce(CoercePredicate { a, b }) => {
+                match (self.shallow_resolve(a).kind(), self.shallow_resolve(b).kind()) {
+                    (
+                        TyKind::Infer(InferTy::TyVar(a_vid)),
+                        TyKind::Infer(InferTy::TyVar(b_vid)),
+                    ) => {
+                        self.sub_unify_ty_vids_raw(a_vid, b_vid);
+                        Some(Certainty::AMBIGUOUS)
+                    }
+                    _ => None,
+                }
+            }
+            PredicateKind::Clause(ClauseKind::ConstArgHasType(ct, _)) => {
+                if self.shallow_resolve_const(ct).is_ct_infer() {
+                    Some(Certainty::AMBIGUOUS)
+                } else {
+                    None
+                }
+            }
+            PredicateKind::Clause(ClauseKind::WellFormed(arg)) => {
+                let arg = self.shallow_resolve_term(arg);
+                if arg.is_trivially_wf(self.interner) {
+                    Some(Certainty::Yes)
+                } else if arg.is_infer() {
+                    Some(Certainty::AMBIGUOUS)
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        }
+    }
+
     fn fresh_var_for_kind_with_span(&self, arg: GenericArg<'db>, span: Span) -> GenericArg<'db> {
         match arg.kind() {
             GenericArgKind::Lifetime(_) => self.next_region_var(span).into(),
@@ -79,6 +176,34 @@ impl<'db> SolverDelegate for SolverContext<'db> {
         _max_input_universe: rustc_type_ir::UniverseIndex,
     ) -> Result<(), NoSolution> {
         Ok(())
+    }
+
+    fn evaluate_const(&self, param_env: ParamEnv<'db>, uv: AliasConst<'db>) -> Option<Const<'db>> {
+        let ec = match uv.kind {
+            AliasConstKind::Anon { def_id } => match def_id.0 {
+                GeneralConstId::ConstId(c) => {
+                    let subst = uv.args;
+                    self.cx().db.const_eval(c, subst, None)
+                }
+                GeneralConstId::StaticId(c) => self.cx().db.const_eval_static(c),
+                GeneralConstId::AnonConstId(c) => {
+                    let subst = uv.args;
+                    self.cx().db.anon_const_eval(c, subst, None)
+                }
+            },
+            // FIXME: This is a stub -- replace with actual evaluation.
+            _ => return Some(Const::new_error(self.interner, ErrorGuaranteed)),
+        };
+        let konst = match ec {
+            Ok(ec) => Const::new_from_allocation(
+                self.interner,
+                &ec,
+                ParamEnvAndCrate { param_env, krate: self.interner.expect_crate() },
+            ),
+            // FIXME: Not all evaluation errors should return an error const, rustc returns None on `EvaluateConstErr::{HasGenericsOrInfers, InvalidConstParamTy}`.
+            Err(_) => Const::new_error(self.interner, ErrorGuaranteed),
+        };
+        Some(konst)
     }
 
     fn well_formed_goals(
@@ -255,130 +380,5 @@ impl<'db> SolverDelegate for SolverContext<'db> {
         // It's better to return some value while not fully implement
         // then panic in the mean time
         Ok(Certainty::Yes)
-    }
-
-    fn evaluate_const(&self, param_env: ParamEnv<'db>, uv: AliasConst<'db>) -> Option<Const<'db>> {
-        let ec = match uv.kind {
-            AliasConstKind::Anon { def_id } => match def_id.0 {
-                GeneralConstId::ConstId(c) => {
-                    let subst = uv.args;
-                    self.cx().db.const_eval(c, subst, None)
-                }
-                GeneralConstId::StaticId(c) => self.cx().db.const_eval_static(c),
-                GeneralConstId::AnonConstId(c) => {
-                    let subst = uv.args;
-                    self.cx().db.anon_const_eval(c, subst, None)
-                }
-            },
-            // FIXME: This is a stub -- replace with actual evaluation.
-            _ => return Some(Const::new_error(self.interner, ErrorGuaranteed)),
-        };
-        let konst = match ec {
-            Ok(ec) => Const::new_from_allocation(
-                self.interner,
-                &ec,
-                ParamEnvAndCrate { param_env, krate: self.interner.expect_crate() },
-            ),
-            // FIXME: Not all evaluation errors should return an error const, rustc returns None on `EvaluateConstErr::{HasGenericsOrInfers, InvalidConstParamTy}`.
-            Err(_) => Const::new_error(self.interner, ErrorGuaranteed),
-        };
-        Some(konst)
-    }
-
-    fn compute_goal_fast_path(
-        &self,
-        goal: rustc_type_ir::solve::Goal<
-            Self::Interner,
-            <Self::Interner as rustc_type_ir::Interner>::Predicate,
-        >,
-        _span: <Self::Interner as rustc_type_ir::Interner>::Span,
-    ) -> Option<Certainty> {
-        if let Some(trait_pred) = goal.predicate.as_trait_clause() {
-            if self.shallow_resolve(trait_pred.self_ty().skip_binder()).is_ty_var()
-                // We don't do this fast path when opaques are defined since we may
-                // eventually use opaques to incompletely guide inference via ty var
-                // self types.
-                // FIXME: Properly consider opaques here.
-                && self.inner.borrow_mut().opaque_types().is_empty()
-            {
-                return Some(Certainty::AMBIGUOUS);
-            }
-
-            if trait_pred.polarity() == PredicatePolarity::Positive {
-                match self.0.interner.as_trait_lang_item(trait_pred.def_id()) {
-                    Some(SolverTraitLangItem::Sized) | Some(SolverTraitLangItem::MetaSized) => {
-                        let predicate = self.resolve_vars_if_possible(goal.predicate);
-                        if sizedness_fast_path(self.interner, predicate, goal.param_env) {
-                            return Some(Certainty::Yes);
-                        }
-                    }
-                    Some(SolverTraitLangItem::Copy | SolverTraitLangItem::Clone) => {
-                        let self_ty =
-                            self.resolve_vars_if_possible(trait_pred.self_ty().skip_binder());
-                        // Unlike `Sized` traits, which always prefer the built-in impl,
-                        // `Copy`/`Clone` may be shadowed by a param-env candidate which
-                        // could force a lifetime error or guide inference. While that's
-                        // not generally desirable, it is observable, so for now let's
-                        // ignore this fast path for types that have regions or infer.
-                        if !self_ty
-                            .has_type_flags(TypeFlags::HAS_FREE_REGIONS | TypeFlags::HAS_INFER)
-                            && self_ty.is_trivially_pure_clone_copy()
-                        {
-                            return Some(Certainty::Yes);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
-
-        let pred = goal.predicate.kind();
-        match pred.no_bound_vars()? {
-            PredicateKind::DynCompatible(def_id)
-                if self.0.interner.trait_is_dyn_compatible(def_id) =>
-            {
-                Some(Certainty::Yes)
-            }
-            PredicateKind::Clause(ClauseKind::RegionOutlives(outlives)) => {
-                self.0.sub_regions(outlives.1, outlives.0);
-                Some(Certainty::Yes)
-            }
-            PredicateKind::Clause(ClauseKind::TypeOutlives(outlives)) => {
-                self.0.register_type_outlives_constraint(outlives.0, outlives.1);
-
-                Some(Certainty::Yes)
-            }
-            PredicateKind::Subtype(SubtypePredicate { a, b, .. })
-            | PredicateKind::Coerce(CoercePredicate { a, b }) => {
-                match (self.shallow_resolve(a).kind(), self.shallow_resolve(b).kind()) {
-                    (
-                        TyKind::Infer(InferTy::TyVar(a_vid)),
-                        TyKind::Infer(InferTy::TyVar(b_vid)),
-                    ) => {
-                        self.sub_unify_ty_vids_raw(a_vid, b_vid);
-                        Some(Certainty::AMBIGUOUS)
-                    }
-                    _ => None,
-                }
-            }
-            PredicateKind::Clause(ClauseKind::ConstArgHasType(ct, _)) => {
-                if self.shallow_resolve_const(ct).is_ct_infer() {
-                    Some(Certainty::AMBIGUOUS)
-                } else {
-                    None
-                }
-            }
-            PredicateKind::Clause(ClauseKind::WellFormed(arg)) => {
-                let arg = self.shallow_resolve_term(arg);
-                if arg.is_trivially_wf(self.interner) {
-                    Some(Certainty::Yes)
-                } else if arg.is_infer() {
-                    Some(Certainty::AMBIGUOUS)
-                } else {
-                    None
-                }
-            }
-            _ => None,
-        }
     }
 }

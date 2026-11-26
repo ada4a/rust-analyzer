@@ -92,6 +92,10 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
         self.root_var(var)
     }
 
+    fn sub_unification_table_root_var(&self, var: rustc_type_ir::TyVid) -> rustc_type_ir::TyVid {
+        self.sub_unification_table_root_var(var)
+    }
+
     fn root_const_var(&self, var: ConstVid) -> ConstVid {
         self.root_const_var(var)
     }
@@ -176,12 +180,12 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
         }
     }
 
-    fn next_ty_infer(&self) -> Ty<'db> {
-        self.next_ty_var(Span::Dummy)
-    }
-
     fn next_region_infer(&self) -> <Self::Interner as rustc_type_ir::Interner>::Region {
         self.next_region_var(Span::Dummy)
+    }
+
+    fn next_ty_infer(&self) -> Ty<'db> {
+        self.next_ty_var(Span::Dummy)
     }
 
     fn next_const_infer(&self) -> Const<'db> {
@@ -228,6 +232,10 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
 
     fn equate_ty_vids_raw(&self, a: rustc_type_ir::TyVid, b: rustc_type_ir::TyVid) {
         self.inner.borrow_mut().type_variables().equate(a, b);
+    }
+
+    fn sub_unify_ty_vids_raw(&self, a: rustc_type_ir::TyVid, b: rustc_type_ir::TyVid) {
+        self.sub_unify_ty_vids_raw(a, b);
     }
 
     fn equate_int_vids_raw(&self, a: rustc_type_ir::IntVid, b: rustc_type_ir::IntVid) {
@@ -339,7 +347,6 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
     }
 
     type OpaqueTypeStorageEntries = OpaqueTypeStorageEntries;
-
     fn opaque_types_storage_num_entries(&self) -> OpaqueTypeStorageEntries {
         self.inner.borrow_mut().opaque_types().num_entries()
     }
@@ -365,39 +372,6 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
             .map(|(k, h)| (k, h.ty))
             .collect()
     }
-
-    fn register_hidden_type_in_storage(
-        &self,
-        opaque_type_key: OpaqueTypeKey<'db>,
-        hidden_ty: Ty<'db>,
-        _span: Span,
-    ) -> Option<Ty<'db>> {
-        self.register_hidden_type_in_storage(opaque_type_key, OpaqueHiddenType { ty: hidden_ty })
-    }
-    fn add_duplicate_opaque_type(
-        &self,
-        opaque_type_key: OpaqueTypeKey<'db>,
-        hidden_ty: Ty<'db>,
-        _span: Span,
-    ) {
-        self.inner
-            .borrow_mut()
-            .opaque_types()
-            .add_duplicate(opaque_type_key, OpaqueHiddenType { ty: hidden_ty })
-    }
-
-    fn reset_opaque_types(&self) {
-        let _ = self.take_opaque_types();
-    }
-
-    fn sub_unification_table_root_var(&self, var: rustc_type_ir::TyVid) -> rustc_type_ir::TyVid {
-        self.sub_unification_table_root_var(var)
-    }
-
-    fn sub_unify_ty_vids_raw(&self, a: rustc_type_ir::TyVid, b: rustc_type_ir::TyVid) {
-        self.sub_unify_ty_vids_raw(a, b);
-    }
-
     fn opaques_with_sub_unified_hidden_type(
         &self,
         ty_vid: TyVid,
@@ -423,5 +397,29 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
                 None
             })
             .collect()
+    }
+
+    fn register_hidden_type_in_storage(
+        &self,
+        opaque_type_key: OpaqueTypeKey<'db>,
+        hidden_ty: Ty<'db>,
+        _span: Span,
+    ) -> Option<Ty<'db>> {
+        self.register_hidden_type_in_storage(opaque_type_key, OpaqueHiddenType { ty: hidden_ty })
+    }
+    fn add_duplicate_opaque_type(
+        &self,
+        opaque_type_key: OpaqueTypeKey<'db>,
+        hidden_ty: Ty<'db>,
+        _span: Span,
+    ) {
+        self.inner
+            .borrow_mut()
+            .opaque_types()
+            .add_duplicate(opaque_type_key, OpaqueHiddenType { ty: hidden_ty })
+    }
+
+    fn reset_opaque_types(&self) {
+        let _ = self.take_opaque_types();
     }
 }

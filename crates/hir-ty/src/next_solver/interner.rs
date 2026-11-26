@@ -899,6 +899,10 @@ interned_slice!(PatListStorage, PatList, StoredPatList, pat_list, Pattern<'db>, 
 impl_foldable_for_interned_slice!(PatList);
 
 impl<'db> Interner for DbInterner<'db> {
+    fn next_trait_solver_globally(self) -> bool {
+        true
+    }
+
     type DefId = SolverDefId<'db>;
     type LocalDefId = SolverDefId<'db>;
     type LocalDefIds = SolverDefIds<'db>;
@@ -964,7 +968,9 @@ impl<'db> Interner for DbInterner<'db> {
 
     type DepNodeIndex = DepNodeIndex;
 
-    type Tracked<T: fmt::Debug + Clone> = Tracked<T>;
+    fn with_cached_task<T>(self, task: impl FnOnce() -> T) -> (T, Self::DepNodeIndex) {
+        (task(), DepNodeIndex)
+    }
 
     type Ty = Ty<'db>;
     type Tys = Tys<'db>;
@@ -998,27 +1004,7 @@ impl<'db> Interner for DbInterner<'db> {
     type Clause = Clause<'db>;
     type Clauses = Clauses<'db>;
 
-    type GenericsOf = Generics<'db>;
-
-    type VariancesOf = VariancesOf<'db>;
-
-    type AdtDef = AdtDef;
-
-    type Features = Features;
-
-    fn mk_args(self, args: &[Self::GenericArg]) -> Self::GenericArgs {
-        GenericArgs::new_from_slice(args)
-    }
-
-    fn mk_args_from_iter<I, T>(self, args: I) -> T::Output
-    where
-        I: Iterator<Item = T>,
-        T: rustc_type_ir::CollectAndApply<Self::GenericArg, Self::GenericArgs>,
-    {
-        GenericArgs::new_from_iter(args)
-    }
-
-    type UnsizingParams = UnsizingParams;
+    type Tracked<T: fmt::Debug + Clone> = Tracked<T>;
 
     fn mk_tracked<T: fmt::Debug + Clone>(
         self,
@@ -1030,10 +1016,6 @@ impl<'db> Interner for DbInterner<'db> {
 
     fn get_tracked<T: fmt::Debug + Clone>(self, tracked: &Self::Tracked<T>) -> T {
         tracked.0.clone()
-    }
-
-    fn with_cached_task<T>(self, task: impl FnOnce() -> T) -> (T, Self::DepNodeIndex) {
-        (task(), DepNodeIndex)
     }
 
     fn with_global_cache<R>(
@@ -1062,9 +1044,13 @@ impl<'db> Interner for DbInterner<'db> {
         unreachable!("only used by the old trait solver in rustc");
     }
 
+    type GenericsOf = Generics<'db>;
+
     fn generics_of(self, def_id: Self::DefId) -> Self::GenericsOf {
         generics(self, def_id)
     }
+
+    type VariancesOf = VariancesOf<'db>;
 
     fn variances_of(self, def_id: Self::DefId) -> Self::VariancesOf {
         let generic_def = match def_id {
@@ -1099,6 +1085,13 @@ impl<'db> Interner for DbInterner<'db> {
         self.db.variances_of(generic_def)
     }
 
+    fn opt_alias_variances(
+        self,
+        _kind: impl Into<AliasTermKind<'db>>,
+    ) -> Option<Self::VariancesOf> {
+        None
+    }
+
     fn type_of(self, def_id: Self::DefId) -> EarlyBinder<Self, Self::Ty> {
         match def_id {
             SolverDefId::TypeAliasId(id) => self.db().ty(id.into()),
@@ -1127,8 +1120,82 @@ impl<'db> Interner for DbInterner<'db> {
         }
     }
 
+    fn type_of_opaque_hir_typeck(
+        self,
+        opaque: Self::LocalOpaqueTyId,
+    ) -> EarlyBinder<Self, Self::Ty> {
+        let impl_trait_id = opaque.0.loc(self.db);
+        // The entry is missing when this call cycles back into the still-running inference
+        // of the defining body, as the cycle fallback is an empty result.
+        let hidden_type = match impl_trait_id {
+            crate::ImplTraitId::ReturnTypeImplTrait(func, idx) => {
+                crate::opaques::rpit_hidden_types(self.db, func).get(idx)
+            }
+            crate::ImplTraitId::TypeAliasImplTrait(type_alias, idx) => {
+                crate::opaques::tait_hidden_types(self.db, type_alias).get(idx)
+            }
+        };
+        match hidden_type {
+            Some(hidden_type) => hidden_type.get(),
+            None => EarlyBinder::bind(self, Ty::new_error(self, ErrorGuaranteed)),
+        }
+    }
+
+    fn is_type_const(self, _def_id: Self::DefId) -> bool {
+        false
+    }
+
+    fn const_of_item(self, def_id: Self::DefId) -> rustc_type_ir::EarlyBinder<Self, Self::Const> {
+        let id = match def_id {
+            SolverDefId::StaticId(id) => id.into(),
+            SolverDefId::ConstId(id) => id.into(),
+            _ => unreachable!(),
+        };
+        EarlyBinder::bind(
+            self,
+            Const::new_alias(
+                self,
+                IsRigid::No,
+                AliasConst::new(
+                    self,
+                    AliasConstKind::Anon { def_id: GeneralConstIdWrapper(id) },
+                    GenericArgs::empty(),
+                ),
+            ),
+        )
+    }
+
+    fn anon_const_kind(self, _def_id: Self::DefId) -> rustc_type_ir::AnonConstKind {
+        // FIXME
+        rustc_type_ir::AnonConstKind::GCE
+    }
+
+    fn def_span(self, _def_id: Self::DefId) -> Span {
+        // TODO
+        Span::Dummy
+    }
+
+    type AdtDef = AdtDef;
+
     fn adt_def(self, def_id: Self::AdtId) -> Self::AdtDef {
         AdtDef::new(def_id.0, self)
+    }
+
+    fn alias_const_kind_from_def_id(self, def_id: Self::DefId) -> AliasConstKind<'db> {
+        match def_id {
+            // rustc creates an `AnonConst` for consts, and evaluates them with CTFE (normalizing projections
+            // via selection, similar to ours `find_matching_impl()`, and not with the trait solver), so mimic it.
+            SolverDefId::ConstId(def_id) => {
+                AliasConstKind::Anon { def_id: GeneralConstIdWrapper(def_id.into()) }
+            }
+            SolverDefId::StaticId(def_id) => {
+                AliasConstKind::Anon { def_id: GeneralConstIdWrapper(def_id.into()) }
+            }
+            SolverDefId::AnonConstId(def_id) => {
+                AliasConstKind::Anon { def_id: GeneralConstIdWrapper(def_id.into()) }
+            }
+            kind => panic!("unexpected SolverDefId in AliasConst: {kind:?}"),
+        }
     }
 
     fn alias_term_kind_from_def_id(self, def_id: SolverDefId<'db>) -> AliasTermKind<'db> {
@@ -1170,6 +1237,18 @@ impl<'db> Interner for DbInterner<'db> {
         let trait_def_id = self.projection_parent(def_id);
         let trait_ref = TraitRef::from_assoc(self, trait_def_id, args);
         (trait_ref, &args.as_slice()[trait_ref.args.len()..])
+    }
+
+    fn mk_args(self, args: &[Self::GenericArg]) -> Self::GenericArgs {
+        GenericArgs::new_from_slice(args)
+    }
+
+    fn mk_args_from_iter<I, T>(self, args: I) -> T::Output
+    where
+        I: Iterator<Item = T>,
+        T: rustc_type_ir::CollectAndApply<Self::GenericArg, Self::GenericArgs>,
+    {
+        GenericArgs::new_from_iter(args)
     }
 
     fn check_args_compatible(self, def_id: Self::DefId, args: Self::GenericArgs) -> bool {
@@ -1246,9 +1325,7 @@ impl<'db> Interner for DbInterner<'db> {
         50
     }
 
-    fn is_type_const(self, _def_id: Self::DefId) -> bool {
-        false
-    }
+    type Features = Features;
 
     fn features(self) -> Features {
         Features
@@ -1261,6 +1338,20 @@ impl<'db> Interner for DbInterner<'db> {
 
     fn renormalize_rigid_aliases(self) -> bool {
         false // a feature only set by rustc, see https://github.com/rust-lang/rust/pull/156742
+    }
+
+    fn coroutine_hidden_types(
+        self,
+        _def_id: Self::CoroutineId,
+    ) -> EarlyBinder<Self, Binder<'db, CoroutineWitnessTypes<Self>>> {
+        // FIXME: Actually implement this.
+        EarlyBinder::bind(
+            self,
+            Binder::dummy(CoroutineWitnessTypes {
+                types: Tys::default(),
+                assumptions: RegionAssumptions::default(),
+            }),
+        )
     }
 
     fn fn_sig(
@@ -1403,6 +1494,28 @@ impl<'db> Interner for DbInterner<'db> {
         bounds.map_bound(|it| it.iter().copied())
     }
 
+    fn impl_is_const(self, _def_id: Self::ImplId) -> bool {
+        false
+    }
+
+    fn fn_is_const(self, id: Self::FunctionId) -> bool {
+        let id = match id.0 {
+            CallableDefId::FunctionId(id) => id,
+            _ => return false,
+        };
+        FunctionSignature::of(self.db(), id).flags.contains(FnFlags::CONST)
+    }
+
+    fn closure_is_const(self, _def_id: Self::ClosureId) -> bool {
+        // FIXME
+        false
+    }
+
+    fn alias_has_const_conditions(self, _def_id: Self::DefId) -> bool {
+        // FIXME(next-solver)
+        false
+    }
+
     fn const_conditions(
         self,
         _def_id: Self::DefId,
@@ -1411,6 +1524,21 @@ impl<'db> Interner for DbInterner<'db> {
         impl IntoIterator<Item = rustc_type_ir::Binder<Self, rustc_type_ir::TraitRef<Self>>>,
     > {
         EarlyBinder::bind_no_rigid_aliases(None)
+    }
+
+    fn explicit_implied_const_bounds(
+        self,
+        _def_id: Self::DefId,
+    ) -> EarlyBinder<
+        Self,
+        impl IntoIterator<Item = rustc_type_ir::Binder<Self, rustc_type_ir::TraitRef<Self>>>,
+    > {
+        // FIXME(next-solver)
+        EarlyBinder::bind_no_rigid_aliases(None)
+    }
+
+    fn impl_self_is_guaranteed_unsized(self, _def_id: Self::ImplId) -> bool {
+        false
     }
 
     fn has_target_features(self, _def_id: Self::FunctionId) -> bool {
@@ -1455,6 +1583,17 @@ impl<'db> Interner for DbInterner<'db> {
 
     fn is_adt_lang_item(self, def_id: Self::AdtId, lang_item: SolverAdtLangItem) -> bool {
         self.lang_items().get_solver_adt(lang_item) == Some(def_id.0)
+    }
+
+    fn is_default_trait(self, def_id: Self::TraitId) -> bool {
+        self.as_trait_lang_item(def_id).map_or(false, |l| matches!(l, SolverTraitLangItem::Sized))
+    }
+
+    fn is_sizedness_trait(self, def_id: Self::TraitId) -> bool {
+        matches!(
+            self.as_trait_lang_item(def_id),
+            Some(SolverTraitLangItem::Sized | SolverTraitLangItem::MetaSized)
+        )
     }
 
     fn as_projection_lang_item(
@@ -1666,6 +1805,20 @@ impl<'db> Interner for DbInterner<'db> {
         true
     }
 
+    fn impl_specializes(
+        self,
+        specializing_impl_def_id: Self::ImplId,
+        parent_impl_def_id: Self::ImplId,
+    ) -> bool {
+        let (AnyImplId::ImplId(specializing_impl_def_id), AnyImplId::ImplId(parent_impl_def_id)) =
+            (specializing_impl_def_id, parent_impl_def_id)
+        else {
+            // No builtin derive allow specialization currently.
+            return false;
+        };
+        self.db.specializes(specializing_impl_def_id, parent_impl_def_id)
+    }
+
     fn impl_is_default(self, impl_def_id: Self::ImplId) -> bool {
         match impl_def_id {
             AnyImplId::ImplId(impl_id) => ImplSignature::of(self.db, impl_id).is_default(),
@@ -1708,6 +1861,10 @@ impl<'db> Interner for DbInterner<'db> {
         trait_data.flags.contains(TraitFlags::AUTO)
     }
 
+    fn trait_is_coinductive(self, trait_: Self::TraitId) -> bool {
+        TraitSignature::of(self.db(), trait_.0).flags.contains(TraitFlags::COINDUCTIVE)
+    }
+
     fn trait_is_alias(self, trait_: Self::TraitId) -> bool {
         let trait_data = TraitSignature::of(self.db(), trait_.0);
         trait_data.flags.contains(TraitFlags::ALIAS)
@@ -1720,6 +1877,10 @@ impl<'db> Interner for DbInterner<'db> {
     fn trait_is_fundamental(self, trait_: Self::TraitId) -> bool {
         let trait_data = TraitSignature::of(self.db(), trait_.0);
         trait_data.flags.contains(TraitFlags::FUNDAMENTAL)
+    }
+
+    fn trait_is_unsafe(self, trait_: Self::TraitId) -> bool {
+        TraitSignature::of(self.db(), trait_.0).flags.contains(TraitFlags::UNSAFE)
     }
 
     fn is_impl_trait_in_trait(self, _def_id: Self::DefId) -> bool {
@@ -1755,6 +1916,8 @@ impl<'db> Interner for DbInterner<'db> {
             HirClosureKind::Coroutine { kind: HirCoroutineKind::AsyncGen, .. }
         )
     }
+
+    type UnsizingParams = UnsizingParams;
 
     fn unsizing_params_for_adt(self, id: Self::AdtId) -> Self::UnsizingParams {
         let def = AdtDef::new(id.0, self);
@@ -1909,110 +2072,6 @@ impl<'db> Interner for DbInterner<'db> {
         }
     }
 
-    fn alias_has_const_conditions(self, _def_id: Self::DefId) -> bool {
-        // FIXME(next-solver)
-        false
-    }
-
-    fn explicit_implied_const_bounds(
-        self,
-        _def_id: Self::DefId,
-    ) -> EarlyBinder<
-        Self,
-        impl IntoIterator<Item = rustc_type_ir::Binder<Self, rustc_type_ir::TraitRef<Self>>>,
-    > {
-        // FIXME(next-solver)
-        EarlyBinder::bind_no_rigid_aliases(None)
-    }
-
-    fn fn_is_const(self, id: Self::FunctionId) -> bool {
-        let id = match id.0 {
-            CallableDefId::FunctionId(id) => id,
-            _ => return false,
-        };
-        FunctionSignature::of(self.db(), id).flags.contains(FnFlags::CONST)
-    }
-
-    fn impl_is_const(self, _def_id: Self::ImplId) -> bool {
-        false
-    }
-
-    fn opt_alias_variances(
-        self,
-        _kind: impl Into<AliasTermKind<'db>>,
-    ) -> Option<Self::VariancesOf> {
-        None
-    }
-
-    fn type_of_opaque_hir_typeck(
-        self,
-        opaque: Self::LocalOpaqueTyId,
-    ) -> EarlyBinder<Self, Self::Ty> {
-        let impl_trait_id = opaque.0.loc(self.db);
-        // The entry is missing when this call cycles back into the still-running inference
-        // of the defining body, as the cycle fallback is an empty result.
-        let hidden_type = match impl_trait_id {
-            crate::ImplTraitId::ReturnTypeImplTrait(func, idx) => {
-                crate::opaques::rpit_hidden_types(self.db, func).get(idx)
-            }
-            crate::ImplTraitId::TypeAliasImplTrait(type_alias, idx) => {
-                crate::opaques::tait_hidden_types(self.db, type_alias).get(idx)
-            }
-        };
-        match hidden_type {
-            Some(hidden_type) => hidden_type.get(),
-            None => EarlyBinder::bind(self, Ty::new_error(self, ErrorGuaranteed)),
-        }
-    }
-
-    fn coroutine_hidden_types(
-        self,
-        _def_id: Self::CoroutineId,
-    ) -> EarlyBinder<Self, Binder<'db, CoroutineWitnessTypes<Self>>> {
-        // FIXME: Actually implement this.
-        EarlyBinder::bind(
-            self,
-            Binder::dummy(CoroutineWitnessTypes {
-                types: Tys::default(),
-                assumptions: RegionAssumptions::default(),
-            }),
-        )
-    }
-
-    fn is_default_trait(self, def_id: Self::TraitId) -> bool {
-        self.as_trait_lang_item(def_id).map_or(false, |l| matches!(l, SolverTraitLangItem::Sized))
-    }
-
-    fn trait_is_coinductive(self, trait_: Self::TraitId) -> bool {
-        TraitSignature::of(self.db(), trait_.0).flags.contains(TraitFlags::COINDUCTIVE)
-    }
-
-    fn trait_is_unsafe(self, trait_: Self::TraitId) -> bool {
-        TraitSignature::of(self.db(), trait_.0).flags.contains(TraitFlags::UNSAFE)
-    }
-
-    fn impl_self_is_guaranteed_unsized(self, _def_id: Self::ImplId) -> bool {
-        false
-    }
-
-    fn impl_specializes(
-        self,
-        specializing_impl_def_id: Self::ImplId,
-        parent_impl_def_id: Self::ImplId,
-    ) -> bool {
-        let (AnyImplId::ImplId(specializing_impl_def_id), AnyImplId::ImplId(parent_impl_def_id)) =
-            (specializing_impl_def_id, parent_impl_def_id)
-        else {
-            // No builtin derive allow specialization currently.
-            return false;
-        };
-        self.db.specializes(specializing_impl_def_id, parent_impl_def_id)
-    }
-
-    fn next_trait_solver_globally(self) -> bool {
-        true
-    }
-
     type Probe = rustc_type_ir::solve::inspect::Probe<DbInterner<'db>>;
     fn mk_probe(self, probe: rustc_type_ir::solve::inspect::Probe<Self>) -> Self::Probe {
         probe
@@ -2025,65 +2084,6 @@ impl<'db> Interner for DbInterner<'db> {
             SolverContext<'db>,
             Self,
         >(self, canonical_goal)
-    }
-
-    fn is_sizedness_trait(self, def_id: Self::TraitId) -> bool {
-        matches!(
-            self.as_trait_lang_item(def_id),
-            Some(SolverTraitLangItem::Sized | SolverTraitLangItem::MetaSized)
-        )
-    }
-
-    fn const_of_item(self, def_id: Self::DefId) -> rustc_type_ir::EarlyBinder<Self, Self::Const> {
-        let id = match def_id {
-            SolverDefId::StaticId(id) => id.into(),
-            SolverDefId::ConstId(id) => id.into(),
-            _ => unreachable!(),
-        };
-        EarlyBinder::bind(
-            self,
-            Const::new_alias(
-                self,
-                IsRigid::No,
-                AliasConst::new(
-                    self,
-                    AliasConstKind::Anon { def_id: GeneralConstIdWrapper(id) },
-                    GenericArgs::empty(),
-                ),
-            ),
-        )
-    }
-
-    fn anon_const_kind(self, _def_id: Self::DefId) -> rustc_type_ir::AnonConstKind {
-        // FIXME
-        rustc_type_ir::AnonConstKind::GCE
-    }
-
-    fn def_span(self, _def_id: Self::DefId) -> Span {
-        // TODO
-        Span::Dummy
-    }
-
-    fn alias_const_kind_from_def_id(self, def_id: Self::DefId) -> AliasConstKind<'db> {
-        match def_id {
-            // rustc creates an `AnonConst` for consts, and evaluates them with CTFE (normalizing projections
-            // via selection, similar to ours `find_matching_impl()`, and not with the trait solver), so mimic it.
-            SolverDefId::ConstId(def_id) => {
-                AliasConstKind::Anon { def_id: GeneralConstIdWrapper(def_id.into()) }
-            }
-            SolverDefId::StaticId(def_id) => {
-                AliasConstKind::Anon { def_id: GeneralConstIdWrapper(def_id.into()) }
-            }
-            SolverDefId::AnonConstId(def_id) => {
-                AliasConstKind::Anon { def_id: GeneralConstIdWrapper(def_id.into()) }
-            }
-            kind => panic!("unexpected SolverDefId in AliasConst: {kind:?}"),
-        }
-    }
-
-    fn closure_is_const(self, _def_id: Self::ClosureId) -> bool {
-        // FIXME
-        false
     }
 
     fn item_name(self, _item_index: Self::DefId) -> Self::Symbol {
