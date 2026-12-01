@@ -1934,6 +1934,12 @@ impl<'db> Interner for DbInterner<'db> {
         }
     }
 
+    fn is_fully_generic_for_reflection(self, _impl_def_id: Self::ImplId) -> bool {
+        // FIXME(reflection)
+        // (This being pessimistic for now should be okay; see https://github.com/rust-lang/rust/blob/75a3786afbc93bbddf2c0259033b63957b45ace1/compiler/rustc_middle/src/ty/mod.rs#L181-L182)
+        false
+    }
+
     fn trait_is_auto(self, trait_: Self::TraitId) -> bool {
         let trait_data = TraitSignature::of(self.db(), trait_.0);
         trait_data.flags.contains(TraitFlags::AUTO)

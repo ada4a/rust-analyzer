@@ -589,6 +589,7 @@ define_symbols! {
     transmute_opts,
     transmute_trait,
     transparent,
+    try_as_dyn,
     try_into,
     Try,
     TryFrom,

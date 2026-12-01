@@ -998,6 +998,8 @@ language_item_table! { $ LangItems =>
     RangeMax,                sym::RangeMax,            ConstId;
     RangeSub,                sym::RangeSub,            FunctionId;
 
+    TryAsDyn,                sym::try_as_dyn,          TraitId,               solver;
+
     @non_lang_core_traits:
     core::default, Default;
     core::fmt, Debug;

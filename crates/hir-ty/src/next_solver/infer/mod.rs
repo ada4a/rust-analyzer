@@ -921,6 +921,7 @@ impl<'db> InferCtxt<'db> {
                 defining_opaque_types.contains(&id.into())
             }
             TypingMode::Coherence
+            | TypingMode::Reflection
             | TypingMode::PostBorrowck { .. }
             | TypingMode::PostAnalysis
             | TypingMode::Codegen => false,
