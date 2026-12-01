@@ -2155,7 +2155,7 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
 name = "ra-ap-rustc_abi"
-version = "0.174.1"
+version = "0.174.2"
 dependencies = [
  "bitflags",
  "ra-ap-rustc_hashes",
@@ -2165,25 +2165,25 @@ dependencies = [
 
 [[package]]
 name = "ra-ap-rustc_ast_ir"
-version = "0.174.1"
+version = "0.174.2"
 
 [[package]]
 name = "ra-ap-rustc_hashes"
-version = "0.174.1"
+version = "0.174.2"
 dependencies = [
  "rustc-stable-hash",
 ]
 
 [[package]]
 name = "ra-ap-rustc_index"
-version = "0.174.1"
+version = "0.174.2"
 dependencies = [
  "ra-ap-rustc_index_macros",
 ]
 
 [[package]]
 name = "ra-ap-rustc_index_macros"
-version = "0.174.1"
+version = "0.174.2"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2203,12 +2203,13 @@ dependencies = [
 
 [[package]]
 name = "ra-ap-rustc_next_trait_solver"
-version = "0.174.1"
+version = "0.174.2"
 dependencies = [
  "derive-where",
  "ra-ap-rustc_index",
  "ra-ap-rustc_type_ir",
  "ra-ap-rustc_type_ir_macros",
+ "thin-vec",
  "tracing",
 ]
 
@@ -2224,7 +2225,7 @@ dependencies = [
 
 [[package]]
 name = "ra-ap-rustc_pattern_analysis"
-version = "0.174.1"
+version = "0.174.2"
 dependencies = [
  "ra-ap-rustc_index",
  "rustc-hash 2.1.2",
@@ -2235,7 +2236,7 @@ dependencies = [
 
 [[package]]
 name = "ra-ap-rustc_type_ir"
-version = "0.174.1"
+version = "0.174.2"
 dependencies = [
  "arrayvec",
  "bitflags",
@@ -2254,7 +2255,7 @@ dependencies = [
 
 [[package]]
 name = "ra-ap-rustc_type_ir_macros"
-version = "0.174.1"
+version = "0.174.2"
 dependencies = [
  "indexmap",
  "proc-macro2",
@@ -2915,9 +2916,9 @@ checksum = "f18aa187839b2bdb1ad2fa35ead8c4c2976b64e4363c386d45ac0f7ee85c9233"
 
 [[package]]
 name = "thin-vec"
-version = "0.2.18"
+version = "0.2.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b0f7e269b48f0a7dd0146680fa24b50cc67fc0373f086a5b2f99bd084639b482"
+checksum = "d6a4b9ba8738cb4a4f399d37e266becfd475e75eb73425b87a05a2f2039ba63e"
 
 [[package]]
 name = "thiserror"
