@@ -1,7 +1,7 @@
-use rustc_type_ir::{AliasRelationDirection, inherent::Term as _};
+use rustc_type_ir::inherent::Term as _;
 
 use crate::next_solver::{
-    Const, PredicateKind, Term, Ty,
+    Const, ProjectionPredicate, Term, Ty,
     fulfill::{FulfillmentCtxt, NextSolverError},
     infer::{at::At, traits::Obligation},
 };
@@ -43,7 +43,7 @@ impl<'db> At<'_, 'db> {
             self.infcx.interner,
             *self.cause,
             self.param_env,
-            PredicateKind::AliasRelate(term, new_infer, AliasRelationDirection::Equate),
+            ProjectionPredicate { projection_term: alias, term: new_infer },
         );
 
         fulfill_cx.register_predicate_obligation(self.infcx, obligation);

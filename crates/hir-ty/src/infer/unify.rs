@@ -257,7 +257,6 @@ impl<'db> InferenceTable<'db> {
             | PredicateKind::Clause(ClauseKind::WellFormed(..))
             | PredicateKind::DynCompatible(..)
             | PredicateKind::NormalizesTo(..)
-            | PredicateKind::AliasRelate(..)
             | PredicateKind::Clause(ClauseKind::ConstEvaluatable(..))
             | PredicateKind::ConstEquate(..)
             | PredicateKind::Clause(ClauseKind::HostEffect(..))

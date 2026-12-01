@@ -18,7 +18,7 @@
 //! [lattices]: https://en.wikipedia.org/wiki/Lattice_(order)
 
 use rustc_type_ir::{
-    AliasRelationDirection, Interner, TypeVisitableExt, Upcast, Variance,
+    Interner, TypeVisitableExt, Upcast, Variance,
     inherent::IntoKind,
     relate::{
         Relate, StructurallyRelateAliases, TypeRelation, VarianceDiagInfo,
@@ -31,8 +31,8 @@ use rustc_type_ir::{
 use crate::{
     Span,
     next_solver::{
-        AliasTy, Binder, Const, DbInterner, GenericArgs, Goal, ParamEnv, Predicate, PredicateKind,
-        Region, SolverDefId, Ty, TyKind,
+        AliasTy, Binder, Const, DbInterner, GenericArgs, Goal, ParamEnv, Predicate, Region,
+        SolverDefId, Ty, TyKind,
         infer::{
             InferCtxt, TypeTrace,
             relate::RelateResult,
@@ -268,12 +268,7 @@ impl<'db> PredicateEmittingRelation<InferCtxt<'db>> for LatticeOp<'_, 'db> {
         }))
     }
 
-    fn register_alias_relate_predicate(&mut self, a: Ty<'db>, b: Ty<'db>) {
-        self.register_predicates([Binder::dummy(PredicateKind::AliasRelate(
-            a.into(),
-            b.into(),
-            // FIXME(deferred_projection_equality): This isn't right, I think?
-            AliasRelationDirection::Equate,
-        ))]);
+    fn ambient_variance(&self) -> Variance {
+        Variance::Invariant
     }
 }

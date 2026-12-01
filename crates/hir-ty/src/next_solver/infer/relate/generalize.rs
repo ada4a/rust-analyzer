@@ -7,8 +7,8 @@ use rustc_type_ir::error::TypeError;
 use rustc_type_ir::inherent::{Const as _, IntoKind, Term as _, Ty as _};
 use rustc_type_ir::relate::VarianceDiagInfo;
 use rustc_type_ir::{
-    AliasRelationDirection, ConstVid, InferConst, InferCtxtLike, InferTy, IsRigid, RegionKind,
-    TermKind, TyVid, UniverseIndex, Variance,
+    ConstVid, InferConst, InferCtxtLike, InferTy, IsRigid, ProjectionPredicate, RegionKind,
+    SubtypePredicate, TermKind, TyVid, UniverseIndex, Variance,
 };
 use rustc_type_ir::{Interner, TypeVisitable, TypeVisitableExt};
 use tracing::{debug, instrument, warn};
@@ -156,20 +156,47 @@ impl<'db> InferCtxt<'db> {
             // cyclic type. We instead delay the unification in case
             // the alias can be normalized to something which does not
             // mention `?0`.
-            let (lhs, rhs, direction) = match instantiation_variance {
-                Variance::Invariant => {
-                    (generalized_term, source_term, AliasRelationDirection::Equate)
-                }
+            let TyKind::Alias(_, source_alias) = source_ty.kind() else {
+                panic!("generalized `{source_ty:?} to infer, not an alias");
+            };
+            match instantiation_variance {
+                Variance::Invariant => relation.register_predicates([ProjectionPredicate {
+                    projection_term: source_alias.into(),
+                    term: generalized_ty.into(),
+                }]),
                 Variance::Covariant => {
-                    (generalized_term, source_term, AliasRelationDirection::Subtype)
+                    // Generate a new var, then do:
+                    // `source_alias == ?A && ?A <: generalized_ty`
+                    let new_var = self.next_ty_var(relation.span());
+                    relation.register_predicates([
+                        PredicateKind::Subtype(SubtypePredicate {
+                            a_is_expected: !target_is_expected,
+                            a: new_var,
+                            b: generalized_ty,
+                        }),
+                        PredicateKind::Clause(ClauseKind::Projection(ProjectionPredicate {
+                            projection_term: source_alias.into(),
+                            term: new_var.into(),
+                        })),
+                    ]);
                 }
                 Variance::Contravariant => {
-                    (source_term, generalized_term, AliasRelationDirection::Subtype)
+                    // a :> b is b <: a
+                    let new_var = self.next_ty_var(relation.span());
+                    relation.register_predicates([
+                        PredicateKind::Subtype(SubtypePredicate {
+                            a_is_expected: target_is_expected,
+                            a: generalized_ty,
+                            b: new_var,
+                        }),
+                        PredicateKind::Clause(ClauseKind::Projection(ProjectionPredicate {
+                            projection_term: source_alias.into(),
+                            term: new_var.into(),
+                        })),
+                    ]);
                 }
                 Variance::Bivariant => unreachable!("bivariant generalization"),
-            };
-
-            relation.register_predicates([PredicateKind::AliasRelate(lhs, rhs, direction)]);
+            }
         } else {
             // NOTE: The `instantiation_variance` is not the same variance as
             // used by the relation. When instantiating `b`, `target_is_expected`

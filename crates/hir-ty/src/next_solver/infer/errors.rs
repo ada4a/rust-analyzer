@@ -3,7 +3,7 @@ use std::{fmt, ops::ControlFlow};
 use hir_def::attrs::AttrFlags;
 use rustc_next_trait_solver::solve::{GoalEvaluation, SolverDelegateEvalExt};
 use rustc_type_ir::{
-    AliasRelationDirection, AliasTermKind, PredicatePolarity,
+    AliasTermKind, PredicatePolarity,
     error::ExpectedFound,
     inherent::IntoKind as _,
     solve::{CandidateSource, Certainty, GoalSource, MaybeCause, MaybeInfo, NoSolution},
@@ -14,8 +14,8 @@ use crate::{
     Span,
     next_solver::{
         AliasTerm, AnyImplId, Binder, ClauseKind, Const, ConstKind, DbInterner,
-        HostEffectPredicate, PolyTraitPredicate, Predicate, PredicateKind, SolverContext, Term,
-        TraitPredicate, Ty, TyKind, TypeError,
+        HostEffectPredicate, PolyTraitPredicate, Predicate, PredicateKind, ProjectionPredicate,
+        SolverContext, Term, TraitPredicate, Ty, TyKind, TypeError,
         fulfill::NextSolverError,
         infer::{
             InferCtxt,
@@ -143,9 +143,6 @@ fn fulfillment_error_for_no_solution<'db>(
             })
         }
         PredicateKind::NormalizesTo(..) => {
-            FulfillmentErrorCode::Project(MismatchedProjectionTypes { err: TypeError::Mismatch })
-        }
-        PredicateKind::AliasRelate(_, _, _) => {
             FulfillmentErrorCode::Project(MismatchedProjectionTypes { err: TypeError::Mismatch })
         }
         PredicateKind::Subtype(pred) => {
@@ -406,13 +403,10 @@ impl<'db> BestObligation<'db> {
     ) -> <Self as ProofTreeVisitor<'db>>::Result {
         assert!(!self.consider_ambiguities);
         let interner = goal.infcx().interner;
-        if let TyKind::Alias(..) = self_ty.kind() {
+        if let TyKind::Alias(_, alias) = self_ty.kind() {
             let infer_term = goal.infcx().next_ty_var(self.obligation.cause.span());
-            let pred = PredicateKind::AliasRelate(
-                self_ty.into(),
-                infer_term.into(),
-                AliasRelationDirection::Equate,
-            );
+            let pred =
+                ProjectionPredicate { projection_term: alias.into(), term: infer_term.into() };
             let obligation =
                 Obligation::new(interner, self.obligation.cause, goal.goal().param_env, pred);
             self.with_derived_obligation(obligation, |this| {
@@ -648,21 +642,6 @@ impl<'db> ProofTreeVisitor<'db> for BestObligation<'db> {
             }
 
             self.with_derived_obligation(obligation, |this| nested_goal.visit_with(this))?;
-        }
-
-        // alias-relate may fail because the lhs or rhs can't be normalized,
-        // and therefore is treated as rigid.
-        if let Some(PredicateKind::AliasRelate(lhs, rhs, _)) = pred.kind().no_bound_vars() {
-            goal.infcx().visit_proof_tree_at_depth(
-                goal.goal().with(interner, ClauseKind::WellFormed(lhs)),
-                goal.depth() + 1,
-                self,
-            )?;
-            goal.infcx().visit_proof_tree_at_depth(
-                goal.goal().with(interner, ClauseKind::WellFormed(rhs)),
-                goal.depth() + 1,
-                self,
-            )?;
         }
 
         self.detect_trait_error_in_higher_ranked_projection(goal)?;
