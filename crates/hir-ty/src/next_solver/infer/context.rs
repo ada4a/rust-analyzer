@@ -31,6 +31,10 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
         true
     }
 
+    fn enable_next_solver_overflow_fcw(&self) -> bool {
+        false
+    }
+
     fn disable_trait_solver_fast_paths(&self) -> bool {
         false
     }
@@ -330,6 +334,10 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
 
     fn probe<T>(&self, probe: impl FnOnce() -> T) -> T {
         self.probe(|_| probe())
+    }
+
+    fn commit_if_ok<T, E>(&self, f: impl FnOnce() -> Result<T, E>) -> Result<T, E> {
+        self.commit_if_ok(|_| f())
     }
 
     fn sub_regions(

@@ -1,14 +1,14 @@
 use rustc_ast_ir::try_visit;
 use rustc_next_trait_solver::{
     canonical::instantiate_canonical_state,
-    resolve::eager_resolve_vars,
     solve::{SolverDelegateEvalExt, inspect},
 };
 use rustc_type_ir::{
-    VisitorResult,
+    VisitorResult, eager_resolve_vars,
     inherent::IntoKind,
     solve::{Certainty, GoalSource, MaybeCause, MaybeInfo, NoSolution},
 };
+use thin_vec::ThinVec;
 
 use crate::{
     Span,
@@ -30,7 +30,7 @@ pub(crate) struct InspectConfig {
 pub(crate) struct InspectGoal<'a, 'db> {
     infcx: &'a SolverContext<'db>,
     depth: usize,
-    orig_values: Vec<GenericArg<'db>>,
+    orig_values: ThinVec<GenericArg<'db>>,
     goal: Goal<'db, Predicate<'db>>,
     result: Result<Certainty, NoSolution>,
     final_revision: inspect::Probe<DbInterner<'db>>,
@@ -158,7 +158,7 @@ impl<'a, 'db> InspectCandidate<'a, 'db> {
     pub(crate) fn instantiate_nested_goals(&self, span: Span) -> Vec<InspectGoal<'a, 'db>> {
         let infcx = self.goal.infcx;
         let param_env = self.goal.goal.param_env;
-        let mut orig_values = self.goal.orig_values.to_vec();
+        let mut orig_values = self.goal.orig_values.clone().into();
 
         let mut instantiated_goals = vec![];
         for step in &self.steps {
@@ -195,7 +195,7 @@ impl<'a, 'db> InspectCandidate<'a, 'db> {
     pub(crate) fn instantiate_impl_args(&self, span: Span) -> GenericArgs<'db> {
         let infcx = self.goal.infcx;
         let param_env = self.goal.goal.param_env;
-        let mut orig_values = self.goal.orig_values.to_vec();
+        let mut orig_values = self.goal.orig_values.clone().into();
 
         for step in &self.steps {
             match **step {

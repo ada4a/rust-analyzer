@@ -26,9 +26,9 @@ use hir_def::{
 use rustc_abi::ExternAbi;
 use rustc_index::bit_set::DenseBitSet;
 use rustc_type_ir::{
-    BoundVar, CoroutineWitnessTypes, DebruijnIndex, EarlyBinder, FlagComputation, Flags, FnSigKind,
-    GenericArgKind, GenericTypeVisitable, ImplPolarity, InferTy, Interner, IsRigid, TraitRef,
-    TypeFlags, TypeVisitableExt, Variance, VisitorResult,
+    BoundVar, BoundVarIndexKind, CoroutineWitnessTypes, DebruijnIndex, EarlyBinder,
+    FlagComputation, Flags, FnSigKind, GenericArgKind, GenericTypeVisitable, ImplPolarity, InferTy,
+    Interner, IsRigid, TraitRef, TypeFlags, TypeVisitableExt, Variance, VisitorResult,
     error::TypeError,
     fast_reject,
     inherent::{self, Const as _, GenericsOf, IntoKind, SliceLike as _, Span as _, Ty as _},
@@ -2166,12 +2166,15 @@ impl<'db> Interner for DbInterner<'db> {
     fn evaluate_root_goal_for_proof_tree_raw(
         self,
         canonical_goal: rustc_type_ir::solve::CanonicalInput<Self>,
+        root_depth: usize,
     ) -> (rustc_type_ir::solve::QueryResult<Self>, Self::Probe) {
         rustc_next_trait_solver::solve::evaluate_root_goal_for_proof_tree_raw_provider::<
             SolverContext<'db>,
             Self,
-        >(self, canonical_goal)
+        >(self, canonical_goal, root_depth)
     }
+
+    fn emit_next_solver_overflow_fcw(self, _predicate: Self::Predicate, _span: Self::Span) {}
 
     fn item_name(self, _item_index: Self::DefId) -> Self::Symbol {
         Symbol

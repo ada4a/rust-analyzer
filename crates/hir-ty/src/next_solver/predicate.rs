@@ -886,6 +886,16 @@ impl<'db>
     }
 }
 
+impl<'db> rustc_type_ir::Flags for Clause<'db> {
+    fn flags(&self) -> rustc_type_ir::TypeFlags {
+        self.as_predicate().inner().flags
+    }
+
+    fn outer_exclusive_binder(&self) -> rustc_type_ir::DebruijnIndex {
+        self.as_predicate().inner().outer_exclusive_binder
+    }
+}
+
 impl<'db> rustc_type_ir::inherent::Clause<DbInterner<'db>> for Clause<'db> {
     fn as_predicate(self) -> <DbInterner<'db> as rustc_type_ir::Interner>::Predicate {
         self.0
