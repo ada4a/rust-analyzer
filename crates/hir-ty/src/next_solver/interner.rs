@@ -1504,21 +1504,21 @@ impl<'db> Interner for DbInterner<'db> {
         ItemBounds::of_solver_def(self.db, def_id).non_self_bounds()
     }
 
-    fn predicates_of(
+    fn clauses_of(
         self,
         def_id: Self::DefId,
     ) -> EarlyBinder<Self, impl IntoIterator<Item = Self::Clause>> {
         predicates_of(self.db, def_id).all_predicates()
     }
 
-    fn own_predicates_of(
+    fn own_clauses_of(
         self,
         def_id: Self::DefId,
     ) -> EarlyBinder<Self, impl IntoIterator<Item = Self::Clause>> {
         predicates_of(self.db, def_id).own_explicit_predicates()
     }
 
-    fn explicit_super_predicates_of(
+    fn explicit_super_clauses_of(
         self,
         def_id: Self::TraitId,
     ) -> EarlyBinder<Self, impl IntoIterator<Item = (Self::Clause, Self::Span)>> {
@@ -1529,7 +1529,7 @@ impl<'db> Interner for DbInterner<'db> {
             })
     }
 
-    fn explicit_implied_predicates_of(
+    fn explicit_implied_clauses_of(
         self,
         def_id: Self::DefId,
     ) -> EarlyBinder<Self, impl IntoIterator<Item = (Self::Clause, Self::Span)>> {

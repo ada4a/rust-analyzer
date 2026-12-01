@@ -303,7 +303,7 @@ fn super_clauses_have_non_lifetime_binders(
     trait_def_id: TraitId,
 ) -> bool {
     interner
-        .explicit_super_predicates_of(trait_def_id.into())
+        .explicit_super_clauses_of(trait_def_id.into())
         .iter_identity()
         .map(Unnormalized::skip_norm_wip)
         .any(|(clause, _)| clause.has_non_region_bound_vars())
@@ -317,7 +317,7 @@ fn super_clauses_are_unconditionally_const(
     trait_def_id: TraitId,
 ) -> bool {
     interner
-        .explicit_super_predicates_of(trait_def_id.into())
+        .explicit_super_clauses_of(trait_def_id.into())
         .iter_identity()
         .map(Unnormalized::skip_norm_wip)
         .any(|(clause, _)| matches!(clause.kind().skip_binder(), ClauseKind::HostEffect(_)))
