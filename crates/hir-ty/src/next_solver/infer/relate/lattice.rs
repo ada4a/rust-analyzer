@@ -21,7 +21,7 @@ use rustc_type_ir::{
     Interner, TypeVisitableExt, Upcast, Variance,
     inherent::IntoKind,
     relate::{
-        Relate, StructurallyRelateAliases, TypeRelation, VarianceDiagInfo,
+        Relate, TypeRelation, VarianceDiagInfo,
         combine::{
             PredicateEmittingRelation, combine_ty_args, super_combine_consts, super_combine_tys,
         },
@@ -243,10 +243,6 @@ impl<'infcx, 'db> LatticeOp<'infcx, 'db> {
 impl<'db> PredicateEmittingRelation<InferCtxt<'db>> for LatticeOp<'_, 'db> {
     fn span(&self) -> Span {
         self.trace.cause.span()
-    }
-
-    fn structurally_relate_aliases(&self) -> StructurallyRelateAliases {
-        StructurallyRelateAliases::No
     }
 
     fn param_env(&self) -> ParamEnv<'db> {

@@ -250,7 +250,24 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
         self.inner.borrow_mut().const_unification_table().union(a, b);
     }
 
-    fn instantiate_ty_var_raw<R: PredicateEmittingRelation<Self>>(
+    fn instantiate_ty_var_raw(&self, _vid: rustc_type_ir::TyVid, _ty: Ty<'db>) {
+        // FIXME: uncomment after copying over `lower_universe`
+        // let ty = lower_universe(self, self.try_resolve_ty_var(vid).unwrap_err(), ty);
+        //
+        // self.inner.borrow_mut().type_variables().instantiate(vid, ty);
+    }
+
+    fn instantiate_const_var_raw(&self, _vid: rustc_type_ir::ConstVid, _ct: Const<'db>) {
+        // FIXME: uncomment after copying over `lower_universe`
+        // let ct = lower_universe(self, self.try_resolve_const_var(vid).unwrap_err(), ct);
+        //
+        // self.inner
+        //     .borrow_mut()
+        //     .const_unification_table()
+        //     .union_value(vid, ConstVariableValue::Known { value: ct });
+    }
+
+    fn instantiate_ty_var<R: PredicateEmittingRelation<Self>>(
         &self,
         relation: &mut R,
         target_is_expected: bool,
@@ -283,7 +300,7 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
         self.inner.borrow_mut().float_unification_table().union_value(vid, value);
     }
 
-    fn instantiate_const_var_raw<R: PredicateEmittingRelation<Self>>(
+    fn instantiate_const_var<R: PredicateEmittingRelation<Self>>(
         &self,
         relation: &mut R,
         target_is_expected: bool,

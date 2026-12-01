@@ -13,9 +13,7 @@ use rustc_type_ir::{
 use rustc_type_ir::{Interner, TypeVisitable, TypeVisitableExt};
 use tracing::{debug, instrument, warn};
 
-use super::{
-    PredicateEmittingRelation, Relate, RelateResult, StructurallyRelateAliases, TypeRelation,
-};
+use super::{PredicateEmittingRelation, Relate, RelateResult, TypeRelation};
 use crate::next_solver::infer::{InferCtxt, relate};
 use crate::next_solver::util::MaxUniverse;
 use crate::next_solver::{
@@ -133,13 +131,8 @@ impl<'db> InferCtxt<'db> {
         //
         // We then relate `generalized_term <: source_term`, adding constraints like `'x: '?2` and
         // `?1 <: ?3`.
-        let Generalization { value_may_be_infer: generalized_term } = self.generalize(
-            relation.span(),
-            relation.structurally_relate_aliases(),
-            target_vid,
-            instantiation_variance,
-            source_term,
-        )?;
+        let Generalization { value_may_be_infer: generalized_term } =
+            self.generalize(relation.span(), target_vid, instantiation_variance, source_term)?;
 
         // Constrain `b_vid` to the generalized type `generalized_term`.
         self.union_var_term(target_vid, generalized_term);
@@ -278,7 +271,6 @@ impl<'db> InferCtxt<'db> {
     fn generalize(
         &self,
         span: Span,
-        structurally_relate_aliases: StructurallyRelateAliases,
         target_vid: TermVid,
         ambient_variance: Variance,
         source_term: Term<'db>,
@@ -297,7 +289,6 @@ impl<'db> InferCtxt<'db> {
         let mut generalizer = Generalizer {
             infcx: self,
             span,
-            structurally_relate_aliases,
             root_vid,
             for_universe,
             root_term: source_term,
@@ -328,10 +319,6 @@ struct Generalizer<'me, 'db> {
     infcx: &'me InferCtxt<'db>,
 
     span: Span,
-
-    /// Whether aliases should be related structurally. If not, we have to
-    /// be careful when generalizing aliases.
-    structurally_relate_aliases: StructurallyRelateAliases,
 
     /// The vid of the type variable that is in the process of being
     /// instantiated. If we find this within the value we are folding,
@@ -591,13 +578,9 @@ impl<'db> TypeRelation<DbInterner<'db>> for Generalizer<'_, 'db> {
 
             // We only need to be careful with potentially normalizeable
             // aliases here. See `generalize_alias_term` for more information.
-            TyKind::Alias(IsRigid::No, data) => match self.structurally_relate_aliases {
-                StructurallyRelateAliases::No => {
-                    self.generalize_alias_term(data.into()).map(|v| v.expect_type())
-                }
-                StructurallyRelateAliases::Yes => relate::structurally_relate_tys(self, t, t),
-            },
-
+            TyKind::Alias(IsRigid::No, data) => {
+                self.generalize_alias_term(data.into()).map(|v| v.expect_type())
+            }
             _ => relate::structurally_relate_tys(self, t, t),
         }?;
 
