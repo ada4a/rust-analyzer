@@ -31,6 +31,7 @@ use hir_def::{
     type_ref::TypeRefId,
 };
 use hir_expand::{FileRange, InFile};
+use hir_ty::next_solver::{RegionExt as _, region_new_without_interner};
 use itertools::Itertools;
 use rustc_hash::FxHashMap;
 use stdx::format_to;
@@ -52,8 +53,7 @@ use crate::{
 #[test]
 fn leaf_variables_keep_their_interned_identity() {
     use rustc_type_ir::{
-        BoundVar, BoundVarIndexKind, InferTy, RegionVid, TyVid,
-        inherent::{Region as _, Ty as _},
+        BoundVar, BoundVarIndexKind, InferTy, RegionVid, TyVid, inherent::Ty as _,
     };
 
     use crate::next_solver::{
@@ -70,7 +70,7 @@ fn leaf_variables_keep_their_interned_identity() {
         assert_eq!(Ty::new_infer(interner, infer), ty);
 
         let region_vid = RegionVid::from_usize(index);
-        let region = Region::new_without_interner(RegionKind::ReVar(region_vid));
+        let region = region_new_without_interner(RegionKind::ReVar(region_vid));
         assert_eq!(Region::new_var(interner, region_vid), region);
 
         let var = BoundVar::from_usize(index);
@@ -83,7 +83,7 @@ fn leaf_variables_keep_their_interned_identity() {
         );
         assert_eq!(
             Region::new_canonical_bound(interner, var),
-            Region::new_without_interner(RegionKind::ReBound(
+            region_new_without_interner(RegionKind::ReBound(
                 BoundVarIndexKind::Canonical,
                 BoundRegion { var, kind: BoundRegionKind::Anon },
             )),

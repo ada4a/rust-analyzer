@@ -19,8 +19,8 @@ use crate::{
     db::HirDatabase,
     infer::{AllowTwoPhase, InferenceContext, expr::ExprIsRead},
     next_solver::{
-        BoundExistentialPredicates, ExistentialPredicate, ParamTy, Region, Ty, TyKind,
-        infer::traits::ObligationCause, storeable::Storeable,
+        BoundExistentialPredicates, ExistentialPredicate, ParamTy, Region, RegionExt as _, Ty,
+        TyKind, infer::traits::ObligationCause, storeable::Storeable,
     },
 };
 

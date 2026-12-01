@@ -48,9 +48,7 @@ use rustc_type_ir::{
     DebruijnIndex, ExistentialPredicate, ExistentialProjection, ExistentialTraitRef, FnSig,
     Interner, IsRigid, OutlivesPredicate, TermKind, TyKind, TypeFoldable, TypeFolder,
     TypeSuperFoldable, TypeVisitableExt, Upcast, UpcastFrom, elaborate,
-    inherent::{
-        Clause as _, GenericArg as _, GenericArgs as _, IntoKind as _, Region as _, Ty as _,
-    },
+    inherent::{Clause as _, GenericArg as _, GenericArgs as _, IntoKind as _, Ty as _},
     shift_vars,
 };
 use salsa::SalsaValue;
@@ -73,10 +71,10 @@ use crate::{
         BoundTy, BoundVarKinds, BoundVariableKind, Clause, ClauseKind, Clauses, Const, ConstKind,
         DbInterner, DefaultAny, EarlyBinder, EarlyParamRegion, ErrorGuaranteed, FnSigKind,
         FxIndexMap, GenericArg, GenericArgKind, GenericArgs, ParamConst, ParamEnv, PatList,
-        Pattern, PolyFnSig, Predicate, Region, RegionKind, StoredAssocTypeRef, StoredClauses,
-        StoredConst, StoredEarlyBinder, StoredGenericArg, StoredPolyFnSig, StoredTraitRef,
-        StoredTy, TraitPredicate, TraitRef, Ty, Tys, Unnormalized, abi::Safety, default_types,
-        mk_param, storeable::Storeable, util::BottomUpFolder,
+        Pattern, PolyFnSig, Predicate, Region, RegionExt as _, RegionKind, StoredAssocTypeRef,
+        StoredClauses, StoredConst, StoredEarlyBinder, StoredGenericArg, StoredPolyFnSig,
+        StoredTraitRef, StoredTy, TraitPredicate, TraitRef, Ty, Tys, Unnormalized, abi::Safety,
+        default_types, mk_param, storeable::Storeable, util::BottomUpFolder,
     },
 };
 

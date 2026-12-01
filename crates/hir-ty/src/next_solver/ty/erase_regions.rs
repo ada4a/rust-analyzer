@@ -1,6 +1,5 @@
 use rustc_type_ir::{
     Interner, TypeFlags, TypeFoldable, TypeFolder, TypeSuperFoldable, TypeVisitableExt,
-    inherent::IntoKind as _,
 };
 use tracing::debug;
 

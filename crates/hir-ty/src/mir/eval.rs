@@ -26,7 +26,7 @@ use rustc_ast_ir::Mutability;
 use rustc_hash::{FxHashMap, FxHashSet};
 use rustc_type_ir::{
     AliasTyKind, IsRigid,
-    inherent::{GenericArgs as _, IntoKind, Region as _, SliceLike, Ty as _},
+    inherent::{GenericArgs as _, IntoKind, SliceLike, Ty as _},
 };
 use salsa::SalsaValue;
 use span::FileId;

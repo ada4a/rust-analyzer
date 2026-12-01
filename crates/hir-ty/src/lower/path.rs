@@ -19,7 +19,7 @@ use hir_def::{
 };
 use rustc_type_ir::{
     AliasTerm, AliasTy, AliasTyKind, IsRigid,
-    inherent::{GenericArgs as _, Region as _, Ty as _},
+    inherent::{GenericArgs as _, Ty as _},
 };
 use smallvec::SmallVec;
 

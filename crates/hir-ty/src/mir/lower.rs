@@ -53,7 +53,7 @@ use crate::{
     },
     next_solver::{
         AliasConst, AliasConstKind, Const, DbInterner, ParamConst, ParamEnv, Region,
-        StoredGenericArgs, StoredTy, TyKind, TypingMode,
+        RegionExt as _, StoredGenericArgs, StoredTy, TyKind, TypingMode,
         infer::{DbInternerInferExt, InferCtxt},
         storeable::Storeable,
     },

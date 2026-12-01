@@ -88,8 +88,8 @@ use hir_ide::{
     mir_pretty::{MirBodyPretty as _, MirEvalErrorPretty as _},
     next_solver::{
         AliasTy, AnyImplId, ClauseKind, DbInterner, EarlyBinder, ErrorGuaranteed, FnSig,
-        GenericArg, GenericArgs, ParamEnv, PolyFnSig, Region, SolverDefId, Ty, TyKind, TypingEnv,
-        TypingMode,
+        GenericArg, GenericArgs, ParamEnv, PolyFnSig, Region, RegionExt as _, SolverDefId, Ty,
+        TyKind, TypingEnv, TypingMode,
         infer::{DbInternerInferExt, InferCtxt},
         storeable::Storeable,
     },

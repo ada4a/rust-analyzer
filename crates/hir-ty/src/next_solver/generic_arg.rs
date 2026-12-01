@@ -22,7 +22,7 @@ use rustc_type_ir::{
 
 use crate::next_solver::{
     Const, ConstInterned, DbInterner, EarlyParamRegion, ErrorGuaranteed, ParamConst, Region,
-    RegionInterned, SolverDefId, Ty, TyInterned, generics::Generics,
+    RegionExt as _, RegionInterned, SolverDefId, Ty, TyInterned, generics::Generics,
     impl_foldable_for_interned_slice, impl_foldable_for_stored_type, interned_slice,
 };
 
@@ -100,7 +100,7 @@ impl<'db> GenericArgImpl<'db> {
                 Self::CONST_TAG => GenericArgKind::Const(Const(
                     InternedRef::from_raw(ptr.cast::<ConstInterned>()).into(),
                 )),
-                Self::REGION_TAG => GenericArgKind::Lifetime(Region(
+                Self::REGION_TAG => GenericArgKind::Lifetime(rustc_type_ir::Region(
                     InternedRef::from_raw(ptr.cast::<RegionInterned>()).into(),
                 )),
                 _ => unreachable_unchecked(),
@@ -169,7 +169,11 @@ impl StoredGenericArg {
 
     #[inline]
     pub fn as_ref<'db>(&self) -> GenericArg<'db> {
-        GenericArg { ptr: self.ptr }
+        GenericArg {
+            ptr: unsafe {
+                std::mem::transmute::<GenericArgImpl<'static>, GenericArgImpl<'db>>(self.ptr)
+            },
+        }
     }
 }
 
@@ -303,7 +307,11 @@ impl StoredTerm {
 
     #[inline]
     pub fn as_ref<'db>(&self) -> Term<'db> {
-        Term { ptr: self.ptr }
+        Term {
+            ptr: unsafe {
+                std::mem::transmute::<GenericArgImpl<'static>, GenericArgImpl<'db>>(self.ptr)
+            },
+        }
     }
 }
 
@@ -719,7 +727,7 @@ impl<'db> rustc_type_ir::inherent::GenericArgs<DbInterner<'db>> for GenericArgs<
             .unwrap_or_else(|| crate::next_solver::default_types().types.error)
     }
 
-    fn region_at(self, i: usize) -> <DbInterner<'db> as rustc_type_ir::Interner>::Region {
+    fn region_at(self, i: usize) -> Region<'db> {
         self.get(i)
             .and_then(|g| g.as_region())
             .unwrap_or_else(|| crate::next_solver::default_types().regions.error)

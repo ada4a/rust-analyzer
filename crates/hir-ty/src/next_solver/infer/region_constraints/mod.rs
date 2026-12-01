@@ -7,7 +7,6 @@ use ena::undo_log::{Rollback, UndoLogs};
 use ena::unify as ut;
 use rustc_hash::FxHashMap;
 use rustc_index::IndexVec;
-use rustc_type_ir::inherent::IntoKind;
 use rustc_type_ir::{IsRigid, RegionKind, RegionVid, UniverseIndex};
 use tracing::{debug, instrument};
 
@@ -16,7 +15,9 @@ use self::UndoLog::*;
 use super::MemberConstraint;
 use super::unify_key::RegionVidKey;
 use crate::next_solver::infer::unify_key::RegionVariableValue;
-use crate::next_solver::{AliasTy, Binder, DbInterner, ParamTy, PlaceholderType, Region, Ty};
+use crate::next_solver::{
+    AliasTy, Binder, DbInterner, ParamTy, PlaceholderType, Region, RegionExt as _, Ty,
+};
 use crate::{
     Span,
     next_solver::infer::snapshot::undo_log::{InferCtxtUndoLogs, Snapshot},

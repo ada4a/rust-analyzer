@@ -25,6 +25,7 @@ use tracing::{debug, instrument};
 use traits::{ObligationCause, PredicateObligations};
 use unify_key::{ConstVariableValue, ConstVidKey};
 
+use crate::next_solver::RegionExt as _;
 pub use crate::next_solver::infer::traits::{Normalized, ObligationInspector};
 use crate::{
     Span,

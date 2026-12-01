@@ -101,8 +101,8 @@ use crate::{
     },
     method_resolution::CandidateId,
     next_solver::{
-        AliasConstKind, AliasTy, Const, ConstKind, DbInterner, GenericArgs, Region, StoredFnSig,
-        StoredGenericArg, StoredGenericArgs, StoredTerm, StoredTy, StoredTys, Term,
+        AliasConstKind, AliasTy, Const, ConstKind, DbInterner, GenericArgs, Region, RegionExt as _,
+        StoredFnSig, StoredGenericArg, StoredGenericArgs, StoredTerm, StoredTy, StoredTys, Term,
         TermRefIdPacked, Ty, TyKind, Tys,
         abi::Safety,
         default_types,

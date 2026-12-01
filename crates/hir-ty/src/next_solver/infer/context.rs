@@ -180,7 +180,7 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
         }
     }
 
-    fn next_region_infer(&self) -> <Self::Interner as rustc_type_ir::Interner>::Region {
+    fn next_region_infer(&self) -> Region<'db> {
         self.next_region_var(Span::Dummy)
     }
 

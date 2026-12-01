@@ -6,7 +6,7 @@ use rustc_type_ir::{
     inherent::{Const as _, Ty as _},
 };
 
-use crate::next_solver::{Const, DbInterner, ErrorGuaranteed, Region, Ty};
+use crate::next_solver::{Const, DbInterner, ErrorGuaranteed, Region, RegionExt as _, Ty};
 
 use super::InferCtxt;
 

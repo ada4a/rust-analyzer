@@ -218,7 +218,7 @@ impl std::fmt::Debug for DefaultAny<'_> {
 pub fn default_types<'db>() -> &'db DefaultAny<'db> {
     static TYPES: OnceLock<DefaultAny<'static>> = OnceLock::new();
 
-    TYPES.get_or_init(|| {
+    let res = TYPES.get_or_init(|| {
         let create_ty = |kind| {
             let ty = Ty::new_without_interner(kind);
             // We need to increase the refcount (forever), so that the types won't be freed.
@@ -238,7 +238,7 @@ pub fn default_types<'db>() -> &'db DefaultAny<'db> {
             vt.as_ref()
         };
         let create_region = |kind| {
-            let ty = Region::new_without_interner(kind);
+            let ty = region_new_without_interner(kind);
             // We need to increase the refcount (forever), so that the types won't be freed.
             let ty = ManuallyDrop::new(ty.store());
             ty.as_ref()
@@ -426,5 +426,10 @@ pub fn default_types<'db>() -> &'db DefaultAny<'db> {
                 BoundVariableKind::Region(BoundRegionKind::ClosureEnv),
             ]),
         }
-    })
+    });
+
+    // Since being upstreamed to `rustc_type_ir`, `Region` is invariant over its lifetime, which
+    // means that `DefaultAny<'static>` can't be coerced to `DefaultAny<'db>`. But we know that the
+    // lifetime is effectively covariant, so this is safe.
+    unsafe { std::mem::transmute::<&DefaultAny<'static>, &'db DefaultAny<'db>>(res) }
 }

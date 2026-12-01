@@ -15,7 +15,7 @@ use crate::{
         IntervalAndTy, IntervalOrOwned, IsSigned, ItemContainerId, Layout, Locals, Lookup,
         MirEvalError, MirSpan, Mutability, Result, Ty, TyKind, from_bytes, not_supported, pad16,
     },
-    next_solver::Region,
+    next_solver::{Region, RegionExt as _},
 };
 
 mod simd;

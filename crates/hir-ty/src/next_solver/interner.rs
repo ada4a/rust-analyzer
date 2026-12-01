@@ -58,7 +58,10 @@ use crate::{
         abi::Safety,
         fold::{BoundVarReplacer, BoundVarReplacerDelegate, FnMutDelegate},
         generics::{Generics, generics},
-        region::{BoundRegion, BoundRegionKind, EarlyParamRegion, Region},
+        region::{
+            BoundRegion, BoundRegionKind, EarlyParamRegion, Region, RegionInterned, RegionKind,
+        },
+        region_new_without_interner,
         util::{ItemBounds, impl_super_outlives, sizedness_constraint_for_ty},
     },
 };
@@ -1071,7 +1074,7 @@ impl<'db> Interner for DbInterner<'db> {
     type ScalarInt = ScalarInt;
     type ExprConst = ExprConst;
 
-    type Region = Region<'db>;
+    type InternedRegionKind = InternedWrapper<'db, RegionInterned>;
     type EarlyParamRegion = EarlyParamRegion;
     type LateParamRegion = LateParamRegion<'db>;
 
@@ -2172,6 +2175,40 @@ impl<'db> Interner for DbInterner<'db> {
 
     fn item_name(self, _item_index: Self::DefId) -> Self::Symbol {
         Symbol
+    }
+
+    fn get_anon_re_bounds_lifetime(self, _idx: usize, _var_idx: usize) -> Option<Region<'db>> {
+        None // we don't have a cache for these, unlike rustc
+    }
+
+    fn get_anon_re_canonical_bounds_lifetime(self, idx: usize) -> Option<Region<'db>> {
+        self.preinterned_canonical_bound_region(BoundVar::from_usize(idx))
+    }
+
+    fn get_re_static_lifetime(self) -> Region<'db> {
+        self.default_types().regions.statik
+    }
+
+    fn intern_region(self, region_kind: RegionKind<'db>) -> Region<'db> {
+        region_new_without_interner(region_kind)
+    }
+
+    fn intern_bound_region(
+        self,
+        debruijn: DebruijnIndex,
+        bound_region: BoundRegion<'db>,
+    ) -> Region<'db> {
+        self.intern_region(RegionKind::ReBound(BoundVarIndexKind::Bound(debruijn), bound_region))
+    }
+
+    fn intern_canonical_bound(self, var: BoundVar) -> Region<'db> {
+        let Some(region) = self.preinterned_canonical_bound_region(var) else {
+            return self.intern_region(RegionKind::ReBound(
+                BoundVarIndexKind::Canonical,
+                BoundRegion { var, kind: BoundRegionKind::Anon },
+            ));
+        };
+        region
     }
 }
 

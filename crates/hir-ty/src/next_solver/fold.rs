@@ -7,7 +7,7 @@ use rustc_type_ir::{
 
 use crate::next_solver::{
     Binder, BoundConst, BoundRegion, BoundTy, Const, ConstKind, DbInterner, FxIndexMap, Predicate,
-    Region, SolverDefId, Ty, TyKind,
+    Region, RegionExt as _, SolverDefId, Ty, TyKind,
 };
 
 /// A delegate used when instantiating bound vars.

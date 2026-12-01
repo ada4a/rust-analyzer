@@ -33,7 +33,7 @@ use crate::{
     next_solver::{
         AdtDef, AliasTy, Binder, CallableIdWrapper, Clause, ClauseKind, ClosureIdWrapper, Const,
         CoroutineClosureIdWrapper, CoroutineIdWrapper, FnSig, GenericArgKind, InternedWrapper,
-        PolyFnSig, Predicate, Region, TraitRef, TypeAliasIdWrapper, Unnormalized,
+        PolyFnSig, Predicate, Region, RegionExt as _, TraitRef, TypeAliasIdWrapper, Unnormalized,
         abi::Safety,
         impl_foldable_for_interned_slice, impl_foldable_for_stored_type, impl_stored_interned,
         interned_slice,
@@ -1164,7 +1164,7 @@ impl<'db> rustc_type_ir::inherent::Ty<DbInterner<'db>> for Ty<'db> {
     fn new_dynamic(
         interner: DbInterner<'db>,
         preds: <DbInterner<'db> as Interner>::BoundExistentialPredicates,
-        region: <DbInterner<'db> as Interner>::Region,
+        region: Region<'db>,
     ) -> Self {
         Ty::new(interner, TyKind::Dynamic(preds, region))
     }
@@ -1228,7 +1228,7 @@ impl<'db> rustc_type_ir::inherent::Ty<DbInterner<'db>> for Ty<'db> {
 
     fn new_ref(
         interner: DbInterner<'db>,
-        region: <DbInterner<'db> as Interner>::Region,
+        region: Region<'db>,
         ty: Self,
         mutbl: rustc_ast_ir::Mutability,
     ) -> Self {

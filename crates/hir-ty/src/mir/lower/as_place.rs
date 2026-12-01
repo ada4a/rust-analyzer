@@ -1,7 +1,6 @@
 //! MIR lowering for places
 
 use hir_def::FunctionId;
-use rustc_type_ir::inherent::Region as _;
 
 use super::*;
 use crate::{
