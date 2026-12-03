@@ -342,12 +342,12 @@ macro_rules! impl_stored_interned {
         impl $stored_name {
             #[inline]
             fn new(it: $name<'_>) -> Self {
-                Self(it.0.to_owned())
+                Self(it.0.0.to_owned())
             }
 
             #[inline]
             pub fn as_ref<'a, 'db>(&'a self) -> $name<'db> {
-                let it = $constructor(self.0.as_ref());
+                let it = $constructor(InternedWrapper(self.0.as_ref()));
                 unsafe { std::mem::transmute::<$name<'a>, $name<'db>>(it) }
             }
         }
@@ -381,6 +381,65 @@ pub trait WorldExposer {
         &mut self,
         interned: InternedSliceRef<'_, T>,
     ) -> ControlFlow<()>;
+}
+
+/// A wrapper around [`InternedRef`], for implementing `GenericTypeVisitable`.
+///
+/// This is motivated by the upstreaming of `Region`, which is defined as follows:
+/// ```ignore
+/// struct Region<I: Interner>(I::InternedRegionKind);
+/// ```
+///
+/// We would've done `I::InternedRegionKind = InternedRef<RegionInterned>;` (in fact, that is how
+/// `Region` used to be defined pre-upstreaming), but that'd make it impossible for us to implement
+/// `GenericTypeVisitable` on it, as `InternedRef` is a foreign type. Therefore, we use this wrapper.
+#[repr(transparent)]
+#[derive(Debug, PartialEq, Eq, Hash)]
+pub struct InternedWrapper<'db, T>(pub InternedRef<'db, T>);
+
+impl<T> Copy for InternedWrapper<'_, T> {}
+
+impl<T> Clone for InternedWrapper<'_, T> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl<'db, T> std::ops::Deref for InternedWrapper<'db, T> {
+    type Target = InternedRef<'db, T>;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl<'db, T> From<InternedRef<'db, T>> for InternedWrapper<'db, T> {
+    fn from(value: InternedRef<'db, T>) -> Self {
+        Self(value)
+    }
+}
+
+impl<'db, T> std::fmt::Debug for InternedWrapper<'db, T>
+where
+    Self: rustc_type_ir::intern::Interned<DbInterner<'db>>,
+    <Self as rustc_type_ir::intern::Interned<DbInterner<'db>>>::Value: std::fmt::Debug,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        use rustc_type_ir::intern::Interned;
+        self.get().fmt(f)
+    }
+}
+
+// SAFETY: manual impl is required in order to handle interned type
+unsafe impl<'db, V, T> GenericTypeVisitable<V> for InternedWrapper<'db, T>
+where
+    V: WorldExposer,
+    T: intern::Internable + GenericTypeVisitable<V>,
+{
+    fn generic_visit_with(&self, visitor: &mut V) {
+        if visitor.on_interned(self.0).is_continue() {
+            self.0.get().generic_visit_with(visitor);
+        }
+    }
 }
 
 #[derive(Debug, Copy, Clone)]

@@ -6,21 +6,21 @@ mod valtree;
 use std::hash::Hash;
 
 use hir_def::ConstParamId;
-use intern::{Interned, InternedRef, impl_internable};
+use intern::{Interned, impl_internable};
 use macros::{GenericTypeVisitable, TypeFoldable, TypeVisitable};
 use rustc_abi::TargetDataLayout;
 use rustc_ast_ir::visit::VisitorResult;
 use rustc_type_ir::{
-    BoundVar, BoundVarIndexKind, ConstVid, DebruijnIndex, FlagComputation, Flags,
-    GenericTypeVisitable, InferConst, IsRigid, TypeFoldable, TypeSuperFoldable, TypeSuperVisitable,
-    TypeVisitable, TypeVisitableExt, WithCachedTypeInfo, inherent::IntoKind, relate::Relate,
+    BoundVar, BoundVarIndexKind, ConstVid, DebruijnIndex, FlagComputation, Flags, InferConst,
+    IsRigid, TypeFoldable, TypeSuperFoldable, TypeSuperVisitable, TypeVisitable, TypeVisitableExt,
+    WithCachedTypeInfo, inherent::IntoKind, relate::Relate,
 };
 
 use crate::{
     ParamEnvAndCrate,
     next_solver::{
-        AllocationData, ClauseKind, DbInterner, ErrorGuaranteed, GenericArgs, ParamEnv, Ty,
-        impl_foldable_for_interned_slice, impl_stored_interned, interned_slice,
+        AllocationData, ClauseKind, DbInterner, ErrorGuaranteed, GenericArgs, InternedWrapper,
+        ParamEnv, Ty, impl_foldable_for_interned_slice, impl_stored_interned, interned_slice,
     },
 };
 
@@ -30,8 +30,8 @@ pub type ConstKind<'db> = rustc_type_ir::ConstKind<DbInterner<'db>>;
 pub type AliasConst<'db> = rustc_type_ir::AliasConst<DbInterner<'db>>;
 pub type AliasConstKind<'db> = rustc_type_ir::AliasConstKind<DbInterner<'db>>;
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Const<'db>(pub(super) InternedRef<'db, ConstInterned>);
+#[derive(Clone, Copy, PartialEq, Eq, Hash, GenericTypeVisitable)]
+pub struct Const<'db>(pub(super) InternedWrapper<'db, ConstInterned>);
 
 #[derive(PartialEq, Eq, Hash, GenericTypeVisitable)]
 #[repr(align(4))] // Required for `GenericArg` bit-tagging.
@@ -57,7 +57,7 @@ impl<'db> Const<'db> {
             flags: flags.flags,
             outer_exclusive_binder: flags.outer_exclusive_binder,
         };
-        Self(Interned::new_gc(ConstInterned(cached)))
+        Self(Interned::new_gc(ConstInterned(cached)).into())
     }
 
     pub fn new(_interner: DbInterner<'db>, kind: ConstKind<'db>) -> Self {
@@ -65,7 +65,7 @@ impl<'db> Const<'db> {
     }
 
     pub fn inner(&self) -> &WithCachedTypeInfo<ConstKind<'db>> {
-        let inner = &self.0.0;
+        let inner = &self.0.0.0;
         unsafe {
             std::mem::transmute::<
                 &WithCachedTypeInfo<ConstKind<'static>>,
@@ -248,15 +248,6 @@ impl<'db> IntoKind for Const<'db> {
 
     fn kind(self) -> Self::Kind {
         self.inner().internee
-    }
-}
-
-// SAFETY: manual impl is required in order to handle interned type
-unsafe impl<'db, V: super::WorldExposer> GenericTypeVisitable<V> for Const<'db> {
-    fn generic_visit_with(&self, visitor: &mut V) {
-        if visitor.on_interned(self.0).is_continue() {
-            self.kind().generic_visit_with(visitor);
-        }
     }
 }
 

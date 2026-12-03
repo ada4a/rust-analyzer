@@ -9,7 +9,7 @@ use hir_def::{
     hir::generics::{GenericParams, TypeOrConstParamData, TypeParamProvenance},
 };
 use hir_def::{TraitId, type_ref::Rawness};
-use intern::{Interned, InternedRef, impl_internable};
+use intern::{Interned, impl_internable};
 use macros::GenericTypeVisitable;
 use rustc_abi::{ExternAbi, Float, Integer, Size};
 use rustc_ast_ir::{Mutability, try_visit, visit::VisitorResult};
@@ -32,8 +32,8 @@ use crate::{
     lower::GenericPredicates,
     next_solver::{
         AdtDef, AliasTy, Binder, CallableIdWrapper, Clause, ClauseKind, ClosureIdWrapper, Const,
-        CoroutineClosureIdWrapper, CoroutineIdWrapper, FnSig, GenericArgKind, PolyFnSig, Predicate,
-        Region, TraitRef, TypeAliasIdWrapper, Unnormalized,
+        CoroutineClosureIdWrapper, CoroutineIdWrapper, FnSig, GenericArgKind, InternedWrapper,
+        PolyFnSig, Predicate, Region, TraitRef, TypeAliasIdWrapper, Unnormalized,
         abi::Safety,
         impl_foldable_for_interned_slice, impl_foldable_for_stored_type, impl_stored_interned,
         interned_slice,
@@ -54,7 +54,7 @@ pub type AliasTermKind<'db> = rustc_type_ir::AliasTermKind<DbInterner<'db>>;
 pub type FnSigKind<'db> = rustc_type_ir::FnSigKind<DbInterner<'db>>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Ty<'db>(pub(super) InternedRef<'db, TyInterned>);
+pub struct Ty<'db>(pub(super) InternedWrapper<'db, TyInterned>);
 
 #[derive(PartialEq, Eq, Hash, GenericTypeVisitable)]
 #[repr(align(4))] // Required for `GenericArg` bit-tagging.
@@ -81,7 +81,7 @@ impl<'db> Ty<'db> {
             flags: flags.flags,
             outer_exclusive_binder: flags.outer_exclusive_binder,
         };
-        Self(Interned::new_gc(TyInterned(cached)))
+        Self(Interned::new_gc(TyInterned(cached)).into())
     }
 
     #[inline]
@@ -91,7 +91,7 @@ impl<'db> Ty<'db> {
 
     #[inline]
     pub fn inner(&self) -> &WithCachedTypeInfo<TyKind<'db>> {
-        let inner = &self.0.0;
+        let inner = &self.0.0.0;
         unsafe {
             std::mem::transmute::<
                 &WithCachedTypeInfo<TyKind<'static>>,
@@ -874,7 +874,7 @@ impl<'db> IntoKind for Ty<'db> {
 // SAFETY: manual impl is required in order to handle interned type
 unsafe impl<'db, V: super::WorldExposer> GenericTypeVisitable<V> for Ty<'db> {
     fn generic_visit_with(&self, visitor: &mut V) {
-        if visitor.on_interned(self.0).is_continue() {
+        if visitor.on_interned(self.0.0).is_continue() {
             self.kind().generic_visit_with(visitor);
         }
     }

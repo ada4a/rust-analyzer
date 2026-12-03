@@ -1,22 +1,21 @@
 use std::{fmt, hash::Hash};
 
-use intern::{Interned, InternedRef, impl_internable};
+use intern::{Interned, impl_internable};
 use macros::GenericTypeVisitable;
-use rustc_type_ir::GenericTypeVisitable;
 
 use crate::{
     MemoryMap,
-    next_solver::{Ty, impl_stored_interned},
+    next_solver::{InternedWrapper, Ty, impl_stored_interned},
 };
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Allocation<'db>(InternedRef<'db, AllocationInterned>);
+#[derive(Clone, Copy, PartialEq, Eq, Hash, GenericTypeVisitable)]
+pub struct Allocation<'db>(InternedWrapper<'db, AllocationInterned>);
 
 impl<'db> Allocation<'db> {
     pub fn new(data: AllocationData<'db>) -> Self {
         let data =
             unsafe { std::mem::transmute::<AllocationData<'db>, AllocationData<'static>>(data) };
-        Self(Interned::new_gc(AllocationInterned(data)))
+        Self(Interned::new_gc(AllocationInterned(data)).into())
     }
 }
 
@@ -25,17 +24,8 @@ impl<'db> std::ops::Deref for Allocation<'db> {
 
     #[inline]
     fn deref(&self) -> &Self::Target {
-        let inner = &self.0.0;
+        let inner = &self.0.0.0;
         unsafe { std::mem::transmute::<&AllocationData<'static>, &AllocationData<'db>>(inner) }
-    }
-}
-
-// SAFETY: manual impl is required in order to handle interned type
-unsafe impl<'db, V: super::WorldExposer> GenericTypeVisitable<V> for Allocation<'db> {
-    fn generic_visit_with(&self, visitor: &mut V) {
-        if visitor.on_interned(self.0).is_continue() {
-            (**self).generic_visit_with(visitor);
-        }
     }
 }
 
