@@ -4,12 +4,20 @@ use hir_def::{
     AssocItemId,
     signatures::{ConstSignature, TypeAliasSignature},
 };
+use rustc_hash::FxHashSet;
 use rustc_next_trait_solver::delegate::SolverDelegate;
 use rustc_type_ir::{
-    AliasTyKind, GenericArgKind, TypeFoldable,
-    inherent::{Const as _, IntoKind as _},
-    solve::{Certainty, FetchEligibleAssocItemResponse, NoSolution, VisibleForLeakCheck},
+    AliasTyKind, CoercePredicate, GenericArgKind, InferTy, Interner, PredicatePolarity,
+    SubtypePredicate, TypeFlags, TypeFoldable, TypeSuperVisitable, TypeVisitable, TypeVisitableExt,
+    TypeVisitor,
+    inherent::{Const as _, IntoKind as _, Term as _, Ty as _},
+    lang_items::SolverTraitLangItem,
+    solve::{
+        Certainty, FetchEligibleAssocItemResponse, GoalStalledOn, GoalStalledOnOpaques, NoSolution,
+        SucceededInErased, VisibleForLeakCheck,
+    },
 };
+use thin_vec::{ThinVec, thin_vec};
 use tracing::debug;
 
 use crate::{
@@ -17,11 +25,11 @@ use crate::{
     db::GeneralConstId,
     next_solver::{
         AliasConst, AliasConstKind, AliasTy, AnyImplId, CanonicalVarKind, Clause, ClauseKind,
-        ComputeGoalFastPathOutcome, Const, DbInterner, ErrorGuaranteed, GenericArg, GenericArgs,
-        ImplOrTraitAssocTermId, OpaqueTyIdWrapper, ParamEnv, Predicate, RegionConstraint, TermId,
-        TraitAssocTermId, Ty, TyKind, TypingMode,
+        ComputeGoalFastPathOutcome, Const, ConstKind, DbInterner, ErrorGuaranteed, GenericArg,
+        GenericArgs, ImplOrTraitAssocTermId, OpaqueTyIdWrapper, ParamEnv, Predicate, PredicateKind,
+        RegionConstraint, TermId, TraitAssocTermId, Ty, TyKind, TypingMode,
         infer::{DbInternerInferExt, InferCtxt, canonical::instantiate::CanonicalExt},
-        util::BottomUpFolder,
+        util::{BottomUpFolder, sizedness_fast_path},
     },
 };
 
@@ -42,6 +50,81 @@ impl<'db> std::ops::Deref for SolverContext<'db> {
 
     fn deref(&self) -> &Self::Target {
         &self.0
+    }
+}
+
+impl<'db> SolverContext<'db> {
+    fn known_no_opaque_types_in_storage(&self) -> bool {
+        self.inner.borrow_mut().opaque_types().is_empty()
+            // in erased mode, observing that opaques are empty aren't enough to give a result
+            // here, so let's try the slow path instead.
+            && !self.typing_mode_raw().is_erased_not_coherence()
+    }
+}
+
+/// Create a [`ComputeGoalFastPathOutcome`] signalling the goal is stalled
+/// on a list of [`GenericArg`]
+fn goal_stalled_on_args<'db>(
+    stalled_vars: ThinVec<GenericArg<'db>>,
+) -> ComputeGoalFastPathOutcome<'db> {
+    ComputeGoalFastPathOutcome::TriviallyStalled {
+        stalled_on: GoalStalledOn {
+            stalled_vars,
+            sub_roots: ThinVec::new(),
+            stalled_certainty: Certainty::AMBIGUOUS,
+            opaques: GoalStalledOnOpaques::No,
+        },
+    }
+}
+
+/// Create a [`ComputeGoalFastPathOutcome`] signalling the goal is stalled
+/// on a list of [`GenericArg`] *or* the opaque type storage being nonempty.
+///
+fn goal_stalled_on_args_or_nonempty_opaques<'db>(
+    stalled_vars: ThinVec<GenericArg<'db>>,
+) -> ComputeGoalFastPathOutcome<'db> {
+    ComputeGoalFastPathOutcome::TriviallyStalled {
+        stalled_on: GoalStalledOn {
+            stalled_vars,
+            sub_roots: ThinVec::new(),
+            stalled_certainty: Certainty::AMBIGUOUS,
+            opaques: GoalStalledOnOpaques::Yes {
+                num_opaques_in_storage: 0,
+                // This function should only be called when not in erased mode,
+                // otherwise this is wrong. The `compute_goal_fast_path` does this
+                // through `known_no_opaque_types_in_storage`
+                previously_succeeded_in_erased: SucceededInErased::No,
+            },
+        },
+    }
+}
+
+struct CollectNonRegionInfer<'db> {
+    infers: ThinVec<GenericArg<'db>>,
+    visited: FxHashSet<Ty<'db>>,
+}
+
+impl<'db> TypeVisitor<DbInterner<'db>> for CollectNonRegionInfer<'db> {
+    type Result = ();
+
+    fn visit_ty(&mut self, ty: Ty<'db>) {
+        if self.visited.contains(&ty) {
+            return;
+        }
+
+        match ty.kind() {
+            TyKind::Infer(_) => self.infers.push(ty.into()),
+            _ => ty.super_visit_with(self),
+        }
+
+        self.visited.insert(ty);
+    }
+
+    fn visit_const(&mut self, ct: Const<'db>) {
+        match ct.kind() {
+            ConstKind::Infer(_) => self.infers.push(ct.into()),
+            _ => ct.super_visit_with(self),
+        }
     }
 }
 
@@ -66,14 +149,148 @@ impl<'db> SolverDelegate for SolverContext<'db> {
 
     fn compute_goal_fast_path(
         &self,
-        _goal: rustc_type_ir::solve::Goal<
+        goal: rustc_type_ir::solve::Goal<
             Self::Interner,
             <Self::Interner as rustc_type_ir::Interner>::Predicate,
         >,
         _span: <Self::Interner as rustc_type_ir::Interner>::Span,
     ) -> ComputeGoalFastPathOutcome<'db> {
-        // FIXME: re-vendor from rustc
-        ComputeGoalFastPathOutcome::NoFastPath
+        use ComputeGoalFastPathOutcome as Outcome;
+
+        // FIXME(-Zassumptions-on-binders): actually handle fast path
+        if self.interner.assumptions_on_binders() {
+            return Outcome::NoFastPath;
+        }
+
+        let pred = goal.predicate.kind();
+        match pred.skip_binder() {
+            PredicateKind::Clause(ClauseKind::Trait(trait_pred)) => {
+                let trait_pred = pred.rebind(trait_pred);
+
+                let self_ty = self.shallow_resolve(trait_pred.self_ty().skip_binder());
+                if self_ty.is_ty_var()
+                // We don't do this fast path when opaques are defined since we may
+                // eventually use opaques to incompletely guide inference via ty var
+                // self types.
+                // FIXME: Properly consider opaques here.
+                && self.known_no_opaque_types_in_storage()
+                {
+                    goal_stalled_on_args_or_nonempty_opaques(thin_vec![self_ty.into()])
+                } else if trait_pred.polarity() == PredicatePolarity::Positive {
+                    match self.0.interner.as_trait_lang_item(trait_pred.def_id()) {
+                        Some(SolverTraitLangItem::Sized) | Some(SolverTraitLangItem::MetaSized) => {
+                            let predicate = self.resolve_vars_if_possible(goal.predicate);
+                            if sizedness_fast_path(self.interner, predicate, goal.param_env) {
+                                Outcome::TriviallyHolds
+                            } else {
+                                Outcome::NoFastPath
+                            }
+                        }
+                        Some(SolverTraitLangItem::Copy | SolverTraitLangItem::Clone) => {
+                            let self_ty =
+                                self.resolve_vars_if_possible(trait_pred.self_ty().skip_binder());
+                            // Unlike `Sized` traits, which always prefer the built-in impl,
+                            // `Copy`/`Clone` may be shadowed by a param-env candidate which
+                            // could force a lifetime error or guide inference. While that's
+                            // not generally desirable, it is observable, so for now let's
+                            // ignore this fast path for types that have regions or infer.
+                            if !self_ty
+                                .has_type_flags(TypeFlags::HAS_FREE_REGIONS | TypeFlags::HAS_INFER)
+                                && self_ty.is_trivially_pure_clone_copy()
+                            {
+                                Outcome::TriviallyHolds
+                            } else {
+                                Outcome::NoFastPath
+                            }
+                        }
+                        _ => Outcome::NoFastPath,
+                    }
+                } else {
+                    Outcome::NoFastPath
+                }
+            }
+            PredicateKind::DynCompatible(def_id)
+                if self.0.interner.trait_is_dyn_compatible(def_id) =>
+            {
+                Outcome::TriviallyHolds
+            }
+            PredicateKind::Clause(ClauseKind::RegionOutlives(outlives)) => {
+                if outlives.has_escaping_bound_vars() {
+                    return Outcome::NoFastPath;
+                }
+
+                self.0.sub_regions(outlives.1, outlives.0);
+                Outcome::TriviallyHolds
+            }
+            PredicateKind::Clause(ClauseKind::TypeOutlives(outlives)) => {
+                if outlives.has_escaping_bound_vars() {
+                    return Outcome::NoFastPath;
+                }
+
+                let ty = self.resolve_vars_if_possible(outlives.0);
+                let mut infer_collector = CollectNonRegionInfer {
+                    infers: Default::default(),
+                    visited: Default::default(),
+                };
+                ty.visit_with(&mut infer_collector);
+                let infers = infer_collector.infers;
+                if !infers.is_empty() {
+                    return goal_stalled_on_args(infers);
+                }
+
+                if ty.has_non_rigid_aliases() {
+                    return Outcome::NoFastPath;
+                }
+
+                self.0.register_type_outlives_constraint(outlives.0, outlives.1);
+
+                Outcome::TriviallyHolds
+            }
+            PredicateKind::Subtype(SubtypePredicate { a, b, .. })
+            | PredicateKind::Coerce(CoercePredicate { a, b }) => {
+                if a.has_escaping_bound_vars() || b.has_escaping_bound_vars() {
+                    return Outcome::NoFastPath;
+                }
+
+                match (self.shallow_resolve(a).kind(), self.shallow_resolve(b).kind()) {
+                    (
+                        TyKind::Infer(InferTy::TyVar(a_vid)),
+                        TyKind::Infer(InferTy::TyVar(b_vid)),
+                    ) => {
+                        self.sub_unify_ty_vids_raw(a_vid, b_vid);
+                        goal_stalled_on_args(thin_vec![a.into(), b.into()])
+                    }
+                    _ => Outcome::NoFastPath,
+                }
+            }
+            PredicateKind::Clause(ClauseKind::ConstArgHasType(ct, _)) => {
+                if ct.has_escaping_bound_vars() {
+                    return Outcome::NoFastPath;
+                }
+
+                let arg = self.shallow_resolve_const(ct);
+                if arg.is_ct_infer() {
+                    goal_stalled_on_args(thin_vec![arg.into()])
+                } else {
+                    Outcome::NoFastPath
+                }
+            }
+            PredicateKind::Clause(ClauseKind::WellFormed(arg)) => {
+                if arg.has_escaping_bound_vars() {
+                    return Outcome::NoFastPath;
+                }
+
+                let arg = self.shallow_resolve_term(arg);
+                if arg.is_trivially_wf(self.interner) {
+                    Outcome::TriviallyHolds
+                } else if arg.is_infer() {
+                    goal_stalled_on_args(thin_vec![arg.into_arg()])
+                } else {
+                    Outcome::NoFastPath
+                }
+            }
+            _ => Outcome::NoFastPath,
+        }
     }
 
     fn fresh_var_for_kind_with_span(&self, arg: GenericArg<'db>, span: Span) -> GenericArg<'db> {

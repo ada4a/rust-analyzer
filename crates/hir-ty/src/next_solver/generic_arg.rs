@@ -358,6 +358,10 @@ impl<'db> Term<'db> {
             TermKind::Const(ct) => ct.is_trivially_wf(),
         }
     }
+
+    pub fn into_arg(self) -> GenericArg<'db> {
+        GenericArg { ptr: self.ptr }
+    }
 }
 
 impl<'db> From<Ty<'db>> for GenericArg<'db> {
