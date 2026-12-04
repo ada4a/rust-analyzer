@@ -60,6 +60,7 @@ pub enum LayoutError {
     TargetLayoutNotAvailable,
     Unknown,
     UserReprTooSmall,
+    DiscrRangeTooLarge { min_negative: i128, max_positive: u128 },
 }
 
 impl std::error::Error for LayoutError {}
@@ -79,6 +80,9 @@ impl fmt::Display for LayoutError {
             LayoutError::Unknown => write!(f, "unknown"),
             LayoutError::UserReprTooSmall => {
                 write!(f, "the `#[repr]` hint is too small to hold the discriminants of the enum")
+            }
+            LayoutError::DiscrRangeTooLarge { min_negative, max_positive } => {
+                write!(f, "no type can represent the full range of {min_negative}..={max_positive}")
             }
         }
     }

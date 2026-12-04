@@ -85,11 +85,15 @@ pub fn layout_of_adt_query(
             &variants,
             matches!(def, AdtId::EnumId(..)),
             is_special_no_niche,
-            |min, max| repr_discr(dl, &repr, min, max).unwrap_or((Integer::I8, false)),
+            |min, max| {
+                discr_range_of_repr(dl, &repr, min.start, max.last).unwrap_or((Integer::I8, false))
+            },
             variants.iter_enumerated().filter_map(|(id, _)| {
                 let AdtId::EnumId(e) = def else { return None };
                 let d = db.const_eval_discriminant(e.enum_variants(db).variants[id.0].0).ok()?;
-                Some((id, d))
+                // HACK: `rustc_abi` wants discriminants passed as (sign-extended) bit representations,
+                // while `const_eval_discriminant` returns i128.
+                Some((id, d.cast_unsigned()))
             }),
             !matches!(def, AdtId::EnumId(..))
                 && variants
@@ -114,20 +118,32 @@ fn layout_of_adt_cycle_result(
 
 /// Finds the appropriate Integer type and signedness for the given
 /// signed discriminant range and `#[repr]` attribute.
-/// N.B.: `u128` values above `i128::MAX` will be treated as signed, but
-/// that shouldn't affect anything, other than maybe debuginfo.
-fn repr_discr(
+///
+/// To represent the way the values were written in the rust source, min and max
+/// are in different types. It's thus possible to pass in an unrepresentable range,
+/// and the method will panic in those cases.
+///
+/// This is the basis for computing the type of the *tag* of an enum (which can be smaller than
+/// the type of the *discriminant*, which is determined by [`ReprOptions::discr_type`]).
+fn discr_range_of_repr(
     dl: &TargetDataLayout,
     repr: &ReprOptions,
-    min: i128,
-    max: i128,
+    min_negative: i128,
+    max_positive: u128,
 ) -> Result<(Integer, bool), LayoutError> {
+    if min_negative < 0 && max_positive > i128::MAX.cast_unsigned() {
+        return Err(LayoutError::DiscrRangeTooLarge { min_negative, max_positive });
+    };
+
     // Theoretically, negative values could be larger in unsigned representation
     // than the unsigned representation of the signed minimum. However, if there
     // are any negative values, the only valid unsigned representation is u128
     // which can fit all i128 values, so the result remains unaffected.
-    let unsigned_fit = Integer::fit_unsigned(cmp::max(min as u128, max as u128));
-    let signed_fit = cmp::max(Integer::fit_signed(min), Integer::fit_signed(max));
+    let unsigned_fit = Integer::fit_unsigned(cmp::max(min_negative.cast_unsigned(), max_positive));
+    let signed_fit = cmp::max(
+        Integer::fit_signed(min_negative),
+        Integer::fit_signed(max_positive.cast_signed()),
+    );
 
     if let Some(ity) = repr.int {
         let discr = Integer::from_attr(dl, ity);
