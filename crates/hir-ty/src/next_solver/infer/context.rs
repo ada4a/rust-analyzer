@@ -1,8 +1,10 @@
 //! Definition of `InferCtxtLike` from the librarified type layer.
 
+use rustc_hash::FxHashMap;
 use rustc_type_ir::{
-    ConstVid, FloatVarValue, FloatVid, GenericArgKind, InferConst, InferTy, IntVarValue, IntVid,
-    RegionVid, TyVid, TypeFoldable, TypingMode, UniverseIndex,
+    ConstVid, FloatVarValue, FloatVid, GenericArgKind, InferConst, InferCtxtLike, InferTy,
+    IntVarValue, IntVid, RegionVid, TyVid, TypeFoldable, TypeFolder, TypeSuperFoldable,
+    TypeVisitableExt, TypingMode, UniverseIndex,
     inherent::{Const as _, IntoKind, Ty as _},
     relate::combine::PredicateEmittingRelation,
     solve::VisibleForLeakCheck,
@@ -12,8 +14,12 @@ use crate::{
     Span,
     next_solver::{
         Binder, Const, ConstKind, DbInterner, ErrorGuaranteed, GenericArgs, OpaqueTypeKey, Region,
-        SolverDefId, Ty, TyKind,
-        infer::opaque_types::{OpaqueHiddenType, table::OpaqueTypeStorageEntries},
+        RegionKind, SolverDefId, Ty, TyKind,
+        infer::{
+            opaque_types::{OpaqueHiddenType, table::OpaqueTypeStorageEntries},
+            type_variable::TypeVariableValue,
+            unify_key::ConstVariableValue,
+        },
         region_constraint,
     },
 };
@@ -81,7 +87,7 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
     }
 
     fn universe_of_ty(&self, vid: TyVid) -> Option<UniverseIndex> {
-        self.probe_ty_var(vid).err()
+        self.try_resolve_ty_var(vid).err()
     }
 
     fn universe_of_lt(&self, lt: RegionVid) -> Option<UniverseIndex> {
@@ -89,7 +95,7 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
     }
 
     fn universe_of_ct(&self, ct: ConstVid) -> Option<UniverseIndex> {
-        self.probe_const_var(ct).err()
+        self.try_resolve_const_var(ct).err()
     }
 
     fn root_ty_var(&self, var: TyVid) -> TyVid {
@@ -105,7 +111,7 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
     }
 
     fn opportunistic_resolve_ty_var(&self, vid: TyVid) -> Ty<'db> {
-        match self.probe_ty_var(vid) {
+        match self.try_resolve_ty_var(vid) {
             Ok(ty) => ty,
             Err(_) => Ty::new_var(self.interner, self.root_var(vid)),
         }
@@ -120,7 +126,7 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
     }
 
     fn opportunistic_resolve_ct_var(&self, vid: ConstVid) -> Const<'db> {
-        match self.probe_const_var(vid) {
+        match self.try_resolve_const_var(vid) {
             Ok(ct) => ct,
             Err(_) => Const::new_var(self.interner, self.root_const_var(vid)),
         }
@@ -143,7 +149,7 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
                 if let TyKind::Infer(infer_ty) = ty.kind() {
                     match infer_ty {
                         InferTy::TyVar(vid) => {
-                            !self.probe_ty_var(vid).is_err_and(|_| self.root_var(vid) == vid)
+                            !self.try_resolve_ty_var(vid).is_err_and(|_| self.root_var(vid) == vid)
                         }
                         InferTy::IntVar(vid) => {
                             let mut inner = self.inner.borrow_mut();
@@ -173,7 +179,7 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
                 if let ConstKind::Infer(infer_ct) = ct.kind() {
                     match infer_ct {
                         InferConst::Var(vid) => !self
-                            .probe_const_var(vid)
+                            .try_resolve_const_var(vid)
                             .is_err_and(|_| self.root_const_var(vid) == vid),
                         InferConst::Fresh(_) => true,
                     }
@@ -254,21 +260,19 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
         self.inner.borrow_mut().const_unification_table().union(a, b);
     }
 
-    fn instantiate_ty_var_raw(&self, _vid: rustc_type_ir::TyVid, _ty: Ty<'db>) {
-        // FIXME: uncomment after copying over `lower_universe`
-        // let ty = lower_universe(self, self.try_resolve_ty_var(vid).unwrap_err(), ty);
-        //
-        // self.inner.borrow_mut().type_variables().instantiate(vid, ty);
+    fn instantiate_ty_var_raw(&self, vid: rustc_type_ir::TyVid, ty: Ty<'db>) {
+        let ty = lower_universe(self, self.try_resolve_ty_var(vid).unwrap_err(), ty);
+
+        self.inner.borrow_mut().type_variables().instantiate(vid, ty);
     }
 
-    fn instantiate_const_var_raw(&self, _vid: rustc_type_ir::ConstVid, _ct: Const<'db>) {
-        // FIXME: uncomment after copying over `lower_universe`
-        // let ct = lower_universe(self, self.try_resolve_const_var(vid).unwrap_err(), ct);
-        //
-        // self.inner
-        //     .borrow_mut()
-        //     .const_unification_table()
-        //     .union_value(vid, ConstVariableValue::Known { value: ct });
+    fn instantiate_const_var_raw(&self, vid: rustc_type_ir::ConstVid, ct: Const<'db>) {
+        let ct = lower_universe(self, self.try_resolve_const_var(vid).unwrap_err(), ct);
+
+        self.inner
+            .borrow_mut()
+            .const_unification_table()
+            .union_value(vid, ConstVariableValue::Known { value: ct });
     }
 
     fn instantiate_ty_var<R: PredicateEmittingRelation<Self>>(
@@ -446,5 +450,142 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
 
     fn reset_opaque_types(&self) {
         let _ = self.take_opaque_types();
+    }
+}
+
+fn lower_universe<'db, T: TypeFoldable<DbInterner<'db>> + Copy>(
+    infcx: &InferCtxt<'db>,
+    for_universe: UniverseIndex,
+    value: T,
+) -> T {
+    let value = value.fold_with(&mut LowerUniverseFolder {
+        infcx,
+        for_universe,
+        cache: Default::default(),
+    });
+
+    // This assertion is needed because we don't lower the universes of placeholders
+    // in the folder.
+    #[cfg(debug_assertions)]
+    {
+        let value_universe = rustc_type_ir::max_universe(infcx, value);
+        assert!(
+            for_universe.can_name(value_universe),
+            "variable in universe {:?} can't name value in universe {:?}",
+            for_universe,
+            value_universe,
+        );
+    }
+
+    value
+}
+
+/// Canonicalizing inputs puts all inference variables and placeholders
+/// into the root universe.
+///
+/// This means when instantiating the query response we need to pull
+/// down the universe of returned `var_values` to the universe of
+/// the inference variable in `orig_values`.
+///
+/// This folder is similar to the `Generalizer`, except that it simply
+/// structurally folds non-rigid aliases as these should have already
+/// been generalized in the query so we shouldn't try to do it again.
+struct LowerUniverseFolder<'a, 'db> {
+    infcx: &'a InferCtxt<'db>,
+    for_universe: UniverseIndex,
+    // NOTE: rustc uses `rustc_data_structures::sso::SsoHashMap` here, but we don't have access to that
+    cache: FxHashMap<Ty<'db>, Ty<'db>>,
+}
+impl<'a, 'db> TypeFolder<DbInterner<'db>> for LowerUniverseFolder<'a, 'db> {
+    fn cx(&self) -> DbInterner<'db> {
+        self.infcx.interner
+    }
+
+    fn fold_ty(&mut self, t: Ty<'db>) -> Ty<'db> {
+        if !(t.has_free_regions() || t.has_infer()) {
+            return t;
+        }
+
+        if let Some(&answer) = self.cache.get(&t) {
+            return answer;
+        }
+
+        let folded = match t.kind() {
+            TyKind::Infer(InferTy::TyVar(vid)) => {
+                let vid = self.infcx.root_var(vid);
+                let probe = self.infcx.inner.borrow_mut().type_variables().probe(vid);
+                match probe {
+                    TypeVariableValue::Known { value: u } => u.super_fold_with(self),
+                    TypeVariableValue::Unknown { universe } => {
+                        if self.for_universe.can_name(universe) {
+                            t
+                        } else {
+                            let mut inner = self.infcx.inner.borrow_mut();
+                            let span = inner.type_variables().var_span(vid);
+                            let new_var_id =
+                                inner.type_variables().new_var(self.for_universe, span);
+                            inner.type_variables().equate(vid, new_var_id);
+                            Ty::new_var(self.cx(), new_var_id)
+                        }
+                    }
+                }
+            }
+            _ => t.super_fold_with(self),
+        };
+
+        self.cache.insert(t, folded);
+        folded
+    }
+
+    fn fold_const(&mut self, c: Const<'db>) -> Const<'db> {
+        if !(c.has_free_regions() || c.has_infer()) {
+            return c;
+        }
+
+        match c.kind() {
+            ConstKind::Infer(InferConst::Var(vid)) => {
+                let vid = self.infcx.root_const_var(vid);
+                let universe = match self.infcx.try_resolve_const_var(vid) {
+                    Ok(value) => return value.fold_with(self),
+                    Err(universe) => universe,
+                };
+                if self.for_universe.can_name(universe) {
+                    c
+                } else {
+                    let span = self.infcx.const_var_span(vid).unwrap();
+                    let new_var_id = self
+                        .infcx
+                        .inner
+                        .borrow_mut()
+                        .const_unification_table()
+                        .new_key(ConstVariableValue::Unknown { span, universe: self.for_universe })
+                        .vid;
+
+                    self.infcx.inner.borrow_mut().const_unification_table().union(vid, new_var_id);
+
+                    Const::new_var(self.cx(), new_var_id)
+                }
+            }
+            _ => c.super_fold_with(self),
+        }
+    }
+
+    fn fold_region(&mut self, r: Region<'db>) -> Region<'db> {
+        match r.kind() {
+            RegionKind::ReBound(..) | RegionKind::ReErased => r,
+            _ => {
+                let r_universe = self.infcx.universe_of_region(r);
+                if self.for_universe.can_name(r_universe) {
+                    r
+                } else {
+                    // FIXME: unfortunately we lose the relating span here unless we take another
+                    // argument.
+                    let new_region =
+                        self.infcx.next_region_var_in_universe(self.for_universe, Span::Dummy);
+                    self.infcx.equate_regions(r, new_region, VisibleForLeakCheck::Yes, Span::Dummy);
+                    new_region
+                }
+            }
+        }
     }
 }
