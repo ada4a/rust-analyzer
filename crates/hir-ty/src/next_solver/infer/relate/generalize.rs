@@ -19,8 +19,8 @@ use super::{
 use crate::next_solver::infer::{InferCtxt, relate};
 use crate::next_solver::util::MaxUniverse;
 use crate::next_solver::{
-    AliasTerm, Binder, ClauseKind, Const, ConstKind, DbInterner, PredicateKind, Region,
-    SolverDefId, Term, TermVid, Ty, TyKind, TypingMode,
+    AliasTerm, Binder, Const, ConstKind, DbInterner, PredicateKind, Region, SolverDefId, Term,
+    TermVid, Ty, TyKind, TypingMode,
 };
 use crate::next_solver::{GenericArgs, infer::type_variable::TypeVariableValue};
 use crate::{Span, next_solver::infer::unify_key::ConstVariableValue};
@@ -49,89 +49,13 @@ impl<'db> InferCtxt<'db> {
     ) -> RelateResult<'db, ()> {
         debug_assert!(self.inner.borrow_mut().type_variables().probe(target_vid).is_unknown());
 
-        // Generalize `source_ty` depending on the current variance. As an example, assume
-        // `?target <: &'x ?1`, where `'x` is some free region and `?1` is an inference
-        // variable.
-        //
-        // Then the `generalized_ty` would be `&'?2 ?3`, where `'?2` and `?3` are fresh
-        // region/type inference variables.
-        //
-        // We then relate `generalized_ty <: source_ty`, adding constraints like `'x: '?2` and
-        // `?1 <: ?3`.
-        let Generalization { value_may_be_infer: generalized_ty, has_unconstrained_ty_var } = self
-            .generalize(
-                relation.span(),
-                relation.structurally_relate_aliases(),
-                target_vid,
-                instantiation_variance,
-                source_ty,
-            )?;
-
-        // Constrain `b_vid` to the generalized type `generalized_ty`.
-        if let TyKind::Infer(InferTy::TyVar(generalized_vid)) = generalized_ty.kind() {
-            self.inner.borrow_mut().type_variables().equate(target_vid, generalized_vid);
-        } else {
-            self.inner.borrow_mut().type_variables().instantiate(target_vid, generalized_ty);
-        }
-
-        // See the comment on `Generalization::has_unconstrained_ty_var`.
-        if has_unconstrained_ty_var {
-            relation.register_predicates([ClauseKind::WellFormed(generalized_ty.into())]);
-        }
-
-        // Finally, relate `generalized_ty` to `source_ty`, as described in previous comment.
-        //
-        // FIXME(#16847): This code is non-ideal because all these subtype
-        // relations wind up attributed to the same spans. We need
-        // to associate causes/spans with each of the relations in
-        // the stack to get this right.
-        if generalized_ty.is_ty_var() {
-            // This happens for cases like `<?0 as Trait>::Assoc == ?0`.
-            // We can't instantiate `?0` here as that would result in a
-            // cyclic type. We instead delay the unification in case
-            // the alias can be normalized to something which does not
-            // mention `?0`.
-            let (lhs, rhs, direction) = match instantiation_variance {
-                Variance::Invariant => {
-                    (generalized_ty.into(), source_ty.into(), AliasRelationDirection::Equate)
-                }
-                Variance::Covariant => {
-                    (generalized_ty.into(), source_ty.into(), AliasRelationDirection::Subtype)
-                }
-                Variance::Contravariant => {
-                    (source_ty.into(), generalized_ty.into(), AliasRelationDirection::Subtype)
-                }
-                Variance::Bivariant => unreachable!("bivariant generalization"),
-            };
-
-            relation.register_predicates([PredicateKind::AliasRelate(lhs, rhs, direction)]);
-        } else {
-            // NOTE: The `instantiation_variance` is not the same variance as
-            // used by the relation. When instantiating `b`, `target_is_expected`
-            // is flipped and the `instantiation_variance` is also flipped. To
-            // constrain the `generalized_ty` while using the original relation,
-            // we therefore only have to flip the arguments.
-            //
-            // ```ignore (not code)
-            // ?a rel B
-            // instantiate_ty_var(?a, B) # expected and variance not flipped
-            // B' rel B
-            // ```
-            // or
-            // ```ignore (not code)
-            // A rel ?b
-            // instantiate_ty_var(?b, A) # expected and variance flipped
-            // A rel A'
-            // ```
-            if target_is_expected {
-                relation.relate(generalized_ty, source_ty)?;
-            } else {
-                debug!("flip relation");
-                relation.relate(source_ty, generalized_ty)?;
-            }
-        }
-
-        Ok(())
+        self.instantiate_var(
+            relation,
+            target_is_expected,
+            target_vid.into(),
+            instantiation_variance,
+            source_ty.into(),
+        )
     }
 
     /// Instantiates the const variable `target_vid` with the given constant.
@@ -141,7 +65,7 @@ impl<'db> InferCtxt<'db> {
     /// would result in an infinite type as we continuously replace an inference variable
     /// in `ct` with `ct` itself.
     ///
-    /// This is especially important as unevaluated consts use their parents generics.
+    /// This is especially important as alias consts use their parents generics.
     /// They therefore often contain unused args, making these errors far more likely.
     ///
     /// A good example of this is the following:
@@ -159,7 +83,7 @@ impl<'db> InferCtxt<'db> {
     /// }
     /// ```
     ///
-    /// Here `3 + 4` ends up as `ConstKind::Unevaluated` which uses the generics
+    /// Here `3 + 4` ends up as `ConstKind::Alias` which uses the generics
     /// of `fn bind` (meaning that its args contain `N`).
     ///
     /// `bind(arr)` now infers that the type of `arr` must be `[u8; N]`.
@@ -176,60 +100,164 @@ impl<'db> InferCtxt<'db> {
         target_vid: ConstVid,
         source_ct: Const<'db>,
     ) -> RelateResult<'db, ()> {
-        // FIXME(generic_const_exprs): Occurs check failures for unevaluated
-        // constants and generic expressions are not yet handled correctly.
-        let Generalization { value_may_be_infer: generalized_ct, has_unconstrained_ty_var } = self
-            .generalize(
-                relation.span(),
-                relation.structurally_relate_aliases(),
-                target_vid,
-                Variance::Invariant,
-                source_ct,
-            )?;
+        // FIXME(generic_const_exprs): Occurs check failures for alias consts
+        // and generic expressions are not yet handled correctly.
+        debug_assert!(
+            self.inner.borrow_mut().const_unification_table().probe_value(target_vid).is_unknown()
+        );
 
-        debug_assert!(!generalized_ct.is_ct_infer());
-        if has_unconstrained_ty_var {
-            panic!("unconstrained ty var when generalizing `{source_ct:?}`");
-        }
+        self.instantiate_var(
+            relation,
+            target_is_expected,
+            target_vid.into(),
+            Variance::Invariant,
+            source_ct.into(),
+        )
+    }
 
-        self.inner
-            .borrow_mut()
-            .const_unification_table()
-            .union_value(target_vid, ConstVariableValue::Known { value: generalized_ct });
+    #[instrument(level = "debug", skip(self, relation))]
+    fn instantiate_var<R: PredicateEmittingRelation<Self>>(
+        &self,
+        relation: &mut R,
+        target_is_expected: bool,
+        target_vid: TermVid,
+        instantiation_variance: Variance,
+        source_term: Term<'db>,
+    ) -> RelateResult<'db, ()> {
+        // Generalize `source_term` depending on the current variance. As an example, assume
+        // `?target <: &'x ?1`, where `'x` is some free region and `?1` is an inference
+        // variable.
+        //
+        // Then the `generalized_term` would be `&'?2 ?3`, where `'?2` and `?3` are fresh
+        // region/type inference variables.
+        //
+        // We then relate `generalized_term <: source_term`, adding constraints like `'x: '?2` and
+        // `?1 <: ?3`.
+        let Generalization { value_may_be_infer: generalized_term } = self.generalize(
+            relation.span(),
+            relation.structurally_relate_aliases(),
+            target_vid,
+            instantiation_variance,
+            source_term,
+        )?;
 
-        // Make sure that the order is correct when relating the
-        // generalized const and the source.
-        if target_is_expected {
-            relation.relate_with_variance(
-                Variance::Invariant,
-                VarianceDiagInfo::default(),
-                generalized_ct,
-                source_ct,
-            )?;
+        // Constrain `b_vid` to the generalized type `generalized_term`.
+        self.union_var_term(target_vid, generalized_term);
+
+        // Finally, relate `generalized_term` to `source_term`, as described in previous comment.
+        //
+        // FIXME(#16847): This code is non-ideal because all these subtype
+        // relations wind up attributed to the same spans. We need
+        // to associate causes/spans with each of the relations in
+        // the stack to get this right.
+        if generalized_term.is_infer() {
+            // This happens for cases like `<?0 as Trait>::Assoc == ?0`.
+            // We can't instantiate `?0` here as that would result in a
+            // cyclic type. We instead delay the unification in case
+            // the alias can be normalized to something which does not
+            // mention `?0`.
+            let (lhs, rhs, direction) = match instantiation_variance {
+                Variance::Invariant => {
+                    (generalized_term, source_term, AliasRelationDirection::Equate)
+                }
+                Variance::Covariant => {
+                    (generalized_term, source_term, AliasRelationDirection::Subtype)
+                }
+                Variance::Contravariant => {
+                    (source_term, generalized_term, AliasRelationDirection::Subtype)
+                }
+                Variance::Bivariant => unreachable!("bivariant generalization"),
+            };
+
+            relation.register_predicates([PredicateKind::AliasRelate(lhs, rhs, direction)]);
         } else {
-            relation.relate_with_variance(
-                Variance::Invariant,
-                VarianceDiagInfo::default(),
-                source_ct,
-                generalized_ct,
-            )?;
+            // NOTE: The `instantiation_variance` is not the same variance as
+            // used by the relation. When instantiating `b`, `target_is_expected`
+            // is flipped and the `instantiation_variance` is also flipped. To
+            // constrain the `generalized_term` while using the original relation,
+            // we therefore only have to flip the arguments.
+            //
+            // ```ignore (not code)
+            // ?a rel B
+            // instantiate_ty_var(?a, B) # expected and variance not flipped
+            // B' rel B
+            // ```
+            // or
+            // ```ignore (not code)
+            // A rel ?b
+            // instantiate_ty_var(?b, A) # expected and variance flipped
+            // A rel A'
+            // ```
+            match generalized_term.kind() {
+                TermKind::Ty(_) => {
+                    if target_is_expected {
+                        relation.relate(generalized_term, source_term)?;
+                    } else {
+                        debug!("flip relation");
+                        relation.relate(source_term, generalized_term)?;
+                    }
+                }
+                TermKind::Const(_) => {
+                    // Override consts to always be invariant
+                    if target_is_expected {
+                        relation.relate_with_variance(
+                            Variance::Invariant,
+                            VarianceDiagInfo::default(),
+                            generalized_term,
+                            source_term,
+                        )?;
+                    } else {
+                        relation.relate_with_variance(
+                            Variance::Invariant,
+                            VarianceDiagInfo::default(),
+                            source_term,
+                            generalized_term,
+                        )?;
+                    }
+                }
+            }
         }
 
         Ok(())
     }
 
+    /// This is a thin wrapper around inserting into the var tables. You probably want
+    /// [`Self::instantiate_var`] instead, which calls this method.
+    fn union_var_term(&self, l: TermVid, r: Term<'db>) {
+        match (l, r.kind()) {
+            (TermVid::Ty(l), TermKind::Ty(r)) => {
+                if let Some(r) = r.ty_vid() {
+                    self.inner.borrow_mut().type_variables().equate(l, r)
+                } else {
+                    self.inner.borrow_mut().type_variables().instantiate(l, r)
+                }
+            }
+            (TermVid::Const(l), TermKind::Const(r)) => {
+                if let Some(r) = r.ct_vid() {
+                    self.inner.borrow_mut().const_unification_table().union(l, r)
+                } else {
+                    self.inner
+                        .borrow_mut()
+                        .const_unification_table()
+                        .union_value(l, ConstVariableValue::Known { value: r })
+                }
+            }
+            _ => panic!("mismatched term kinds in generalize: {l:?}, {r:?}"),
+        }
+    }
+
     /// Attempts to generalize `source_term` for the type variable `target_vid`.
     /// This checks for cycles -- that is, whether `source_term` references `target_vid`.
-    fn generalize<T: Into<Term<'db>> + Relate<DbInterner<'db>>>(
+    fn generalize(
         &self,
         span: Span,
         structurally_relate_aliases: StructurallyRelateAliases,
-        target_vid: impl Into<TermVid>,
+        target_vid: TermVid,
         ambient_variance: Variance,
-        source_term: T,
-    ) -> RelateResult<'db, Generalization<T>> {
-        assert!(!source_term.clone().has_escaping_bound_vars());
-        let (for_universe, root_vid) = match target_vid.into() {
+        source_term: Term<'db>,
+    ) -> RelateResult<'db, Generalization<Term<'db>>> {
+        assert!(!source_term.has_escaping_bound_vars());
+        let (for_universe, root_vid) = match target_vid {
             TermVid::Ty(ty_vid) => {
                 (self.probe_ty_var(ty_vid).unwrap_err(), TermVid::Ty(self.root_var(ty_vid)))
             }
@@ -245,16 +273,14 @@ impl<'db> InferCtxt<'db> {
             structurally_relate_aliases,
             root_vid,
             for_universe,
-            root_term: source_term.into(),
+            root_term: source_term,
             ambient_variance,
             in_alias: false,
             cache: Default::default(),
-            has_unconstrained_ty_var: false,
         };
 
         let value_may_be_infer = generalizer.relate(source_term, source_term)?;
-        let has_unconstrained_ty_var = generalizer.has_unconstrained_ty_var;
-        Ok(Generalization { value_may_be_infer, has_unconstrained_ty_var })
+        Ok(Generalization { value_may_be_infer })
     }
 }
 
@@ -305,9 +331,6 @@ struct Generalizer<'me, 'db> {
     in_alias: bool,
 
     cache: FxHashMap<(Ty<'db>, Variance, bool), Ty<'db>>,
-
-    /// See the field `has_unconstrained_ty_var` in `Generalization`.
-    has_unconstrained_ty_var: bool,
 }
 
 impl<'db> Generalizer<'_, 'db> {
@@ -478,19 +501,19 @@ impl<'db> TypeRelation<DbInterner<'db>> for Generalizer<'_, 'db> {
                                     }
                                 }
 
-                                // Bivariant: make a fresh var, but remember that
-                                // it is unconstrained. See the comment in
-                                // `Generalization`.
-                                Variance::Bivariant => self.has_unconstrained_ty_var = true,
-
-                                // Co/contravariant: this will be
-                                // sufficiently constrained later on.
-                                Variance::Covariant | Variance::Contravariant => (),
+                                // We do need a fresh type variable otherwise.
+                                Variance::Bivariant
+                                | Variance::Covariant
+                                | Variance::Contravariant => (),
                             }
 
                             let origin = inner.type_variables().var_span(vid);
                             let new_var_id =
                                 inner.type_variables().new_var(self.for_universe, origin);
+                            // Record that `vid` and `new_var_id` have to be subtypes
+                            // of each other. This is currently only used for diagnostics.
+                            // To see why, see the docs in the `type_variables` module.
+                            inner.type_variables().sub_unify(vid, new_var_id);
                             // If we're in the new solver and create a new inference
                             // variable inside of an alias we eagerly constrain that
                             // inference variable to prevent unexpected ambiguity errors.
@@ -507,17 +530,14 @@ impl<'db> TypeRelation<DbInterner<'db>> for Generalizer<'_, 'db> {
                             //
                             // cc trait-system-refactor-initiative#108
                             if self.infcx.next_trait_solver()
-                                && !matches!(
-                                    self.infcx.typing_mode_unchecked(),
-                                    TypingMode::Coherence
-                                )
+                                && !self.infcx.typing_mode_raw().is_coherence()
                                 && self.in_alias
                             {
                                 inner.type_variables().equate(vid, new_var_id);
                             }
 
                             debug!("replacing original vid={:?} with new={:?}", vid, new_var_id);
-                            Ok(Ty::new_var(self.infcx.interner, new_var_id))
+                            Ok(Ty::new_var(self.cx(), new_var_id))
                         }
                     }
                 }
@@ -697,32 +717,8 @@ struct Generalization<T> {
     /// for `?0` generalization returns an inference
     /// variable.
     ///
-    /// This has to be handled wotj care as it can
+    /// This has to be handled with care as it can
     /// otherwise very easily result in infinite
     /// recursion.
     pub value_may_be_infer: T,
-
-    /// In general, we do not check whether all types which occur during
-    /// type checking are well-formed. We only check wf of user-provided types
-    /// and when actually using a type, e.g. for method calls.
-    ///
-    /// This means that when subtyping, we may end up with unconstrained
-    /// inference variables if a generalized type has bivariant parameters.
-    /// A parameter may only be bivariant if it is constrained by a projection
-    /// bound in a where-clause. As an example, imagine a type:
-    ///
-    ///     struct Foo<A, B> where A: Iterator<Item = B> {
-    ///         data: A
-    ///     }
-    ///
-    /// here, `A` will be covariant, but `B` is unconstrained.
-    ///
-    /// However, whatever it is, for `Foo` to be WF, it must be equal to `A::Item`.
-    /// If we have an input `Foo<?A, ?B>`, then after generalization we will wind
-    /// up with a type like `Foo<?C, ?D>`. When we enforce `Foo<?A, ?B> <: Foo<?C, ?D>`,
-    /// we will wind up with the requirement that `?A <: ?C`, but no particular
-    /// relationship between `?B` and `?D` (after all, these types may be completely
-    /// different). If we do nothing else, this may mean that `?D` goes unconstrained
-    /// (as in #41677). To avoid this we emit a `WellFormed` obligation in these cases.
-    pub has_unconstrained_ty_var: bool,
 }

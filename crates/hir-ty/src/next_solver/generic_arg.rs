@@ -868,7 +868,7 @@ impl<'db> Relate<DbInterner<'db>> for Term<'db> {
 
 impl<'db> rustc_type_ir::inherent::Term<DbInterner<'db>> for Term<'db> {}
 
-#[derive(Clone, Eq, PartialEq, Debug)]
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub enum TermVid {
     Ty(TyVid),
     Const(ConstVid),
