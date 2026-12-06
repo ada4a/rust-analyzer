@@ -139,6 +139,13 @@ impl<'db> Const<'db> {
         matches!(self.kind(), ConstKind::Infer(_))
     }
 
+    pub fn ct_vid(self) -> Option<ConstVid> {
+        match self.kind() {
+            ConstKind::Infer(InferConst::Var(vid)) => Some(vid),
+            _ => None,
+        }
+    }
+
     pub fn is_error(&self) -> bool {
         matches!(self.kind(), ConstKind::Error(_))
     }
